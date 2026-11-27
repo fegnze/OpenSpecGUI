@@ -6,11 +6,14 @@ var path = require('node:path');
 var semver = require('semver');
 var files = require('./archive-files');
 var cliModule = require('./archive-cli');
+var baseline = require('./openspec-baseline');
 
 var PACKAGE = '@fission-ai/openspec';
 var LANGUAGE_PATH = 'scripts/openspec/check_language.js';
-// 此版本支持 validateAll(root, officialList)，只在临时目录检查提供的工件。
-var LANGUAGE_HASH = 'aa70e6af661185d2a06215385764e334ffa06f39cdaf67aafdca599efa8f6956';
+// 这些版本都支持 validateAll(root, officialList)，只在临时目录检查提供的工件。
+// 第二个版本在项目移除本地依赖后改用全局 OpenSpec CLI，语言规则不变。
+var LANGUAGE_HASHES = ['aa70e6af661185d2a06215385764e334ffa06f39cdaf67aafdca599efa8f6956',
+    '5f439cc7741084b7e1919b34470875c1b4bf4c23ae3ee2a5c5491280d021af93'];
 
 async function readOptional(root, relative) {
     var target = await files.assertSafe(root, relative, true);
@@ -31,6 +34,14 @@ async function readJson(root, relative) {
 async function versionRules(root, manifest, cli, worldTour) {
     var declared = (manifest.devDependencies || {})[PACKAGE] || (manifest.dependencies || {})[PACKAGE];
     if (!declared && !worldTour) { return null; }
+    if (!declared) {
+        // 已迁移到工作台接入的项目不再锁定版本，归档使用团队基线的全局 CLI。
+        var current = cli.packageRoot && (await readJson(cli.packageRoot, 'package.json')).version;
+        if (current !== baseline.version) {
+            throw files.fail('ARCHIVE_CLI_VERSION_MISMATCH', 'OpenSpec CLI 与工作台团队基线不一致，请在「能力绑定」的 OpenSpec 依赖中一键安装；项目 node_modules 残留的旧 CLI 可运行 npm install 清理（基线 ' + baseline.version + '，当前 ' + (current || '未知') + '）');
+        }
+        return ['baseline', baseline.version];
+    }
     var lock = await readJson(root, 'npm-shrinkwrap.json') || await readJson(root, 'package-lock.json');
     var resolved = lock && ((lock.packages || {})['node_modules/' + PACKAGE] || (lock.dependencies || {})[PACKAGE]);
     var locked = resolved && resolved.version;
@@ -46,7 +57,8 @@ async function versionRules(root, manifest, cli, worldTour) {
 async function readLanguageInputs(root, manifest, cli, settings) {
     var command = (manifest.scripts || {})['check:openspec-language'];
     var checker = await readOptional(root, LANGUAGE_PATH);
-    if (command !== 'node ' + LANGUAGE_PATH || !checker || files.hash(checker) !== LANGUAGE_HASH) {
+    var checkerHash = checker && files.hash(checker);
+    if (command !== 'node ' + LANGUAGE_PATH || !checker || !LANGUAGE_HASHES.includes(checkerHash)) {
         throw files.fail('ARCHIVE_PROJECT_GATE_UNSUPPORTED', 'WorldTourCasino 的 OpenSpec 中文检查入口或版本已变化，请在项目中完成归档，或更新工作台的项目适配');
     }
     var listing = await cliModule.run(cli, root, ['list', '--json'], settings);
@@ -61,7 +73,7 @@ async function readLanguageInputs(root, manifest, cli, settings) {
         return ['proposal.md', 'design.md', 'tasks.md', 'specs'].map(function (artifact) { return 'openspec/changes/' + id + '/' + artifact; });
     });
     var tree = await files.readTree(root, relativePaths, settings.limits);
-    return { checker: checker, listing: listing, tree: tree, fingerprint: [LANGUAGE_HASH, ids, files.digest(tree), files.identityDigest(tree)] };
+    return { checker: checker, listing: listing, tree: tree, fingerprint: [checkerHash, ids, files.digest(tree), files.identityDigest(tree)] };
 }
 
 async function capture(root, cli, settings) {

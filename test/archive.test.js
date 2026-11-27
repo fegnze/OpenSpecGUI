@@ -133,6 +133,13 @@ test('校验锁定 CLI 版本、变更后的声明及已适配项目的语言检
         manifest.scripts = {};
         await fixture.write('package.json', JSON.stringify(manifest));
         await assert.rejects(planFor(fixture), { code: 'ARCHIVE_PROJECT_GATE_UNSUPPORTED' });
+        // 迁移到工作台接入后不再锁定版本，CLI 须符合团队基线。
+        delete manifest.devDependencies;
+        await fixture.write('package.json', JSON.stringify(manifest));
+        await fs.rm(path.join(fixture.root, 'package-lock.json'));
+        await assert.rejects(planFor(fixture), { code: 'ARCHIVE_CLI_VERSION_MISMATCH', message: /基线 2\.2\.0/ });
+        await fs.writeFile(path.join(cliRoot, 'package.json'), JSON.stringify({ name: dependency, version: require('../src/core/openspec-baseline').version }));
+        await assert.rejects(planFor(fixture), { code: 'ARCHIVE_PROJECT_GATE_UNSUPPORTED' });
     } finally { await fixture.cleanup(); }
 });
 
