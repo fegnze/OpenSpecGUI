@@ -1,0 +1,8 @@
+{
+  "provider": "google-drive",
+  "type": "oauth",
+  "flow": "authorization-code",
+  "clientType": "google-desktop",
+  "access": "read-write",
+  "scopes": ["https://www.googleapis.com/auth/drive"]
+}

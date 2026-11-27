@@ -35,18 +35,18 @@ async function listen(userData, execute) {
         try {
             if (req.method === 'GET' && req.url === '/ready') { res.end('{"ready":true}'); return; }
             if (req.method !== 'POST' || req.url !== '/call') { res.writeHead(404); res.end('{}'); return; }
-            const { host, input } = await readMessage(req, 64 * 1024);
-            res.end(JSON.stringify(await execute(host, input, controller.signal)));
+            const { host, input, service } = await readMessage(req, 64 * 1024);
+            res.end(JSON.stringify(await execute(host, input, controller.signal, service)));
         } catch (error) { res.end(JSON.stringify({ error: error.message || '工作台文档工具执行失败。' })); }
     });
     await new Promise((resolve, reject) => { server.once('error', reject); server.listen(socket, resolve); });
     return server;
 }
 
-function request(socket, message) {
+function request(socket, message, timeoutMs = message ? 60000 : 1500) {
     return new Promise((resolve, reject) => {
         const req = http.request({ socketPath: socket, path: message ? '/call' : '/ready', method: message ? 'POST' : 'GET',
-            agent: false, signal: AbortSignal.timeout(message ? 60000 : 1500) }, res => {
+            agent: false, signal: AbortSignal.timeout(timeoutMs) }, res => {
             readMessage(res, 1024 * 1024).then(resolve, reject);
         });
         req.on('error', reject);
@@ -67,22 +67,26 @@ function startBackground(userData) {
     });
 }
 
-async function invoke(userData, message) {
+async function invoke(userData, message, { timeoutMs } = {}) {
+    const deadline = Date.now() + (timeoutMs ?? 12000);
+    const remaining = maximum => {
+        const time = deadline - Date.now();
+        if (time <= 0) { throw new Error('工作台文档服务启动超时，请打开工作台后重试。'); }
+        return Math.min(maximum, time);
+    };
     const socket = await socketPath(userData);
-    try { await request(socket); }
+    try { await request(socket, undefined, remaining(1500)); }
     catch (error) {
         if (!['ENOENT', 'ECONNREFUSED'].includes(error.code)) { throw error; }
         await startBackground(userData);
-        const deadline = Date.now() + 12000;
         for (;;) {
-            await delay(150);
-            try { if ((await request(socket)).ready) { break; } }
+            await delay(remaining(150));
+            try { if ((await request(socket, undefined, remaining(1500))).ready) { break; } }
             catch (problem) { if (!['ENOENT', 'ECONNREFUSED'].includes(problem.code)) { throw problem; } }
-            if (Date.now() >= deadline) { throw new Error('工作台文档服务启动超时，请打开工作台后重试。'); }
         }
     }
     // 只重试服务发现。评论可能已经落地，断开后不可自动重发写请求。
-    const result = await request(socket, message);
+    const result = await request(socket, message, timeoutMs === undefined ? undefined : remaining(timeoutMs));
     if (result.error) { throw new Error(result.error); }
     return result;
 }

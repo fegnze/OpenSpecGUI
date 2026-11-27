@@ -1,7 +1,7 @@
 'use strict';
 
 const { findProject, capabilities } = require('./workbench-hook.cjs');
-const { feishuTools, basicReadTool, callFeishuTool } = require('./feishu-document-tools');
+const { feishuTools, basicReadTool, supportsFullFeishuTools, callFeishuTool } = require('./feishu-document-tools');
 const { googleDriveTools, callGoogleDriveTool } = require('./google-drive-tools');
 
 const hosts = ['codex', 'claude', 'dsh'];
@@ -38,8 +38,8 @@ function selection(userData, host, cwd) {
         const binding = selected.find(b => b.id === driver.provider && b.kind === 'tool');
         if (!binding) { continue; }
         const version = binding.version.version;
-        const full = version === '3.0.0';
-        if (!(driver.provider === 'google-drive' ? version === '1.0.0' : ['1.0.0','2.0.0','3.0.0'].includes(version))) { continue; }
+        const full = supportsFullFeishuTools(version);
+        if (!(driver.provider === 'google-drive' ? version === '1.0.0' : full || ['1.0.0','2.0.0'].includes(version))) { continue; }
         const ctx = { root: project.rootPath, projectId: project.id, host, bindingVersion: version };
         const definitions = driver.provider === 'feishu' && !full ? [basicReadTool] : driver.tools;
         for (const definition of definitions) {
@@ -55,13 +55,13 @@ function selectCall(userData, host, input) {
         throw new Error('请提供工具名与 arguments 对象。');
     }
     const selected = selection(userData, host, input.cwd).find(item => item.definition.name === input.name);
-    if (!selected) { throw new Error('当前工作树和宿主没有启用此工具，请在工作台「能力绑定」选择对应宿主和版本。'); }
+    if (!selected) { throw new Error('当前工作树和宿主没有启用此工具，请在工作台「能力绑定」检查此项目的宿主绑定。'); }
     if (Object.keys(input.arguments).some(key => !Object.hasOwn(selected.definition.inputSchema.properties, key))) {
-        throw new Error('当前绑定版本不支持该工具参数。请根据此宿主的工具列表调用。');
+        throw new Error('此宿主的工具不支持该参数，请按宿主的工具列表调用。');
     }
-    if (selected.driver.provider === 'feishu' && selected.ctx.bindingVersion !== '3.0.0' &&
+    if (selected.driver.provider === 'feishu' && !supportsFullFeishuTools(selected.ctx.bindingVersion) &&
         typeof input.arguments.document === 'string' && /\/wiki\//.test(input.arguments.document)) {
-        throw new Error('读取知识库链接需要在此宿主选用飞书 3.0 并授权知识库节点读取。');
+        throw new Error('读取知识库链接需要当前工作台提供知识库功能，并在飞书连接中授权知识库节点读取。');
     }
     return selected;
 }

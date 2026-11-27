@@ -4,10 +4,15 @@ var crypto = require('node:crypto');
 var fs = require('node:fs/promises');
 var path = require('node:path');
 var loopback = require('./document-oauth-loopback');
-var { parseDocumentId, resolveDocument, WIKI_SCOPE, COMMENT_SCOPE } = require('./feishu-document-tools');
+var { documentDefaults } = require('./team-capability-defaults');
+var { parseDocumentId, resolveDocument, readDocumentMetadata, WIKI_SCOPE, COMMENT_SCOPE } = require('./feishu-document-tools');
+var { verifyWikiRoot, canBrowseWikiNodes, WIKI_LIST_SCOPE, WIKI_CREATE_SCOPE } = require('./feishu-wiki-tools');
 
 var FEISHU_DOCUMENT = 'docx:document';
 var FEISHU_DOCUMENT_READONLY = 'docx:document:readonly';
+var FEISHU_TOOL_SCOPES = [FEISHU_DOCUMENT, WIKI_SCOPE, COMMENT_SCOPE];
+var GOOGLE_DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive';
+var GOOGLE_DRIVE_METADATA_SCOPE = 'https://www.googleapis.com/auth/drive.metadata.readonly';
 var PROVIDERS = {
     feishu: {
         name: '飞书', authorize: 'https://accounts.feishu.cn/open-apis/authen/v1/authorize',
@@ -18,7 +23,7 @@ var PROVIDERS = {
     },
     'google-drive': {
         name: 'Google Drive', authorize: 'https://accounts.google.com/o/oauth2/v2/auth',
-        token: 'https://oauth2.googleapis.com/token', scopes: ['https://www.googleapis.com/auth/drive.metadata.readonly'], port: 0
+        token: 'https://oauth2.googleapis.com/token', scopes: [GOOGLE_DRIVE_METADATA_SCOPE], port: 0
     }
 };
 
@@ -29,8 +34,20 @@ function providerFor(provider) {
 
 function authorizationScopes(provider, binding) {
     if (provider === 'feishu' && binding?.feishuReadOnly) { return [FEISHU_DOCUMENT_READONLY, 'offline_access']; }
-    if (provider === 'feishu' && binding?.feishuDocumentTools) { return [FEISHU_DOCUMENT, WIKI_SCOPE, COMMENT_SCOPE, 'offline_access']; }
+    if (provider === 'feishu' && binding?.feishuWiki) {
+        var wikiScopes = binding.feishuWiki === 'browse' ? [WIKI_LIST_SCOPE] : [WIKI_LIST_SCOPE, WIKI_CREATE_SCOPE];
+        return FEISHU_TOOL_SCOPES.concat(wikiScopes, 'offline_access');
+    }
+    if (provider === 'feishu' && binding?.feishuDocumentTools) { return FEISHU_TOOL_SCOPES.concat('offline_access'); }
+    if (provider === 'google-drive' && binding?.googleDriveContent) { return [GOOGLE_DRIVE_SCOPE]; }
     return providerFor(provider).scopes;
+}
+
+function missingToolScopes(provider, record) {
+    var required = provider === 'feishu' ? FEISHU_TOOL_SCOPES : providerFor(provider).scopes;
+    var granted = Array.isArray(record?.grantedScopes) ? record.grantedScopes : [];
+    if (provider === 'google-drive' && granted.includes(GOOGLE_DRIVE_SCOPE)) { return []; }
+    return required.filter(scope => !granted.includes(scope));
 }
 
 function validateSettings(provider, settings) {
@@ -38,7 +55,8 @@ function validateSettings(provider, settings) {
     var secret = settings && settings.clientSecret;
     if (typeof id !== 'string' || !/^[a-zA-Z0-9_.-]{3,512}$/.test(id.trim()) ||
         typeof secret !== 'string' || !secret.trim() || secret.length > 2048) { throw new Error('请填写 OAuth 客户端 ID 和密钥。'); }
-    return { clientId: id.trim(), clientSecret: secret.trim(), documentId: provider === 'feishu' ? parseDocumentId(settings.documentId) : null };
+    return { clientId: id.trim(), clientSecret: secret.trim(), documentId: provider === 'feishu' ? parseDocumentId(settings.documentId) : null,
+        ...(settings.clientIdSource && { clientIdSource: settings.clientIdSource }) };
 }
 
 /** 通过系统浏览器接入文档服务，仅在主进程解密本应用保存的连接。 */
@@ -50,6 +68,8 @@ function DocumentConnections(options) {
     this.now = options.now || Date.now;
     this.timeoutMs = options.timeoutMs || 5 * 60 * 1000;
     this.feishuPort = options.feishuPort === undefined ? PROVIDERS.feishu.port : options.feishuPort;
+    this.documentDefaults = options.documentDefaults || documentDefaults;
+    this.projectOAuth = options.projectOAuth;
     this.pending = new Map();
     this.messages = new Map();
 }
@@ -81,7 +101,7 @@ DocumentConnections.prototype.write = function (provider, record) {
     return this.writeEncrypted(path.join(this.directory, provider + '.enc'), record);
 };
 
-DocumentConnections.prototype.writeEncrypted = async function (target, record) {
+DocumentConnections.prototype.writeEncrypted = async function (target, record, beforeCommit) {
     this.checkStorage();
     var encrypted;
     try { encrypted = this.storage.encryptString(JSON.stringify(record)); }
@@ -90,6 +110,7 @@ DocumentConnections.prototype.writeEncrypted = async function (target, record) {
     var temporary = target + '.' + crypto.randomUUID() + '.tmp';
     try {
         await fs.writeFile(temporary, encrypted, { mode: 384, flag: 'wx' });
+        if (beforeCommit) { await beforeCommit(); }
         await fs.rename(temporary, target);
     } finally { await fs.rm(temporary, { force: true }); }
 };
@@ -101,15 +122,46 @@ DocumentConnections.prototype.summary = function (provider, record, authorizing,
     if (provider === 'feishu') {
         messages.connected = '授权已保存，可验证指定文档的访问。';
         messages.verified = '已成功读取指定飞书文档的基本信息。';
+    } else if (record?.grantedScopes?.includes(GOOGLE_DRIVE_SCOPE)) {
+        messages.connected = 'Drive 读写授权已保存，可验证连接。';
+        messages.verified = '已验证 Drive 文件列表访问。';
+    } else if (binding?.googleDriveContent) {
+        messages.connected = '已授权读取元数据，可补充 Drive 读写权限。';
+        messages.verified = '元数据访问已验证，可补充 Drive 读写权限。';
     }
     var missing = provider === 'feishu' && binding?.feishuDocumentTools && record ?
-        [FEISHU_DOCUMENT, WIKI_SCOPE, COMMENT_SCOPE].filter(scope => !record.grantedScopes?.includes(scope)) : [];
+        missingToolScopes(provider, record) : [];
     var message = this.messages.get(provider) || messages[state];
     if (missing.length) { message += ' 当前授权缺少 ' + missing.join('、') + '，请在飞书应用开通并发布后，在工作台重新授权。'; }
+    if (provider === 'google-drive' && verified) {
+        if (record.docsApiState === 'disabled') { message += ' 当前 OAuth 客户端所在的 Google Cloud 项目尚未启用 Google Docs API。启用后可按标签页读取和编辑正文。'; }
+        if (record.docsApiState === 'unconfirmed') { message += ' Google Docs API 状态未确认。请检查 Google Cloud 项目的 API 设置后重试。'; }
+    }
     return { provider: provider, state: state, connected: Boolean(record), verifiedAt: verified || null,
         scopes: record ? (record.grantedScopes || []).slice() : authorizationScopes(provider, binding).slice(),
         redirectUri: provider === 'feishu' ? 'http://127.0.0.1:' + this.feishuPort + loopback.callbackPath : null,
+        ...(provider === 'feishu' ? { wikiRoot: record?.wikiRoot || null } : {}),
+        ...(provider === 'google-drive' && record?.docsApiState ? { docsApiState: record.docsApiState } : {}),
+        ...(this.projectOAuth && { oauthSettings: this.projectSettings(provider, record) }),
         message: authorizing ? messages.authorizing : message };
+};
+
+DocumentConnections.prototype.projectSettings = function (provider, record) {
+    const teamClientId = this.documentDefaults[provider]?.clientId || '';
+    const override = record?.clientId && record.clientIdSource !== 'team';
+    const clientId = override ? record.clientId : teamClientId || record?.clientId || '';
+    return { clientId, teamClientId, clientIdSource: override ? 'override' : teamClientId ? 'team' : '',
+        clientIdWithSavedSecret: record?.clientSecret ? record.clientId : '',
+        ...(provider === 'feishu' && { documentId: record?.documentId || '' }) };
+};
+
+DocumentConnections.prototype.projectAuthSettings = function (provider, settings, prior) {
+    const teamClientId = this.documentDefaults[provider]?.clientId;
+    const clientId = settings.clientId.trim();
+    const useTeam = settings.clientIdSource === 'team';
+    if (useTeam && (!teamClientId || clientId !== teamClientId)) { throw new Error('团队预设已变化，请刷新后重新授权。'); }
+    const clientSecret = settings.clientSecret.trim() || (prior?.clientId === clientId ? prior.clientSecret : '');
+    return { ...settings, clientId, clientSecret, clientIdSource: useTeam ? 'team' : 'override' };
 };
 
 DocumentConnections.prototype.status = async function (provider, binding) {
@@ -161,7 +213,7 @@ var FEISHU_TOKEN_ERRORS = {
     20048: '飞书找不到该应用，请核对 App ID。',
     20049: '飞书未通过本次 PKCE 校验，请从工作台重新发起授权。',
     20065: '授权码已使用，请从工作台重新发起授权。',
-    20068: '本次请求中有权限尚未获用户授权。请在飞书应用后台核对工作台列出的文档权限和 offline_access，发布生效后重新授权。',
+    20068: '本次请求中有权限尚未获用户授权。请在飞书应用后台核对工作台列出的文档或 Wiki 权限和 offline_access，发布生效后重新授权。',
     20069: '飞书应用尚未启用，请管理员检查应用状态。',
     20071: '兑换令牌时的回调地址与授权时不同，请从工作台重新发起授权。'
 };
@@ -197,6 +249,13 @@ DocumentConnections.prototype.request = async function (url, options, feishuToke
     }
     if (!response.ok || !body || typeof body !== 'object' || body.error || (body.code !== undefined && body.code !== 0)) {
         if (feishuTokenStage) { throw feishuTokenFailure(feishuTokenStage, response.status, body); }
+        if (response.status === 403 && url.startsWith('https://docs.googleapis.com/v1/documents/') &&
+            Array.isArray(body?.error?.details) && body.error.details.some(detail =>
+                detail?.['@type'] === 'type.googleapis.com/google.rpc.ErrorInfo' && detail.reason === 'SERVICE_DISABLED' &&
+                detail.metadata?.service === 'docs.googleapis.com')) {
+            throw Object.assign(new Error('当前 OAuth 客户端所在的 Google Cloud 项目尚未启用 Google Docs API。请启用后重试。'),
+                { code: 'GOOGLE_DOCS_API_DISABLED', httpStatus: 403 });
+        }
         var expiredFeishuToken = url.startsWith('https://open.feishu.cn/open-apis/') && [99991677, 99991668].includes(body?.code);
         var code = response.status === 401 || expiredFeishuToken ? 'AUTH_EXPIRED' : (response.status >= 500 ? 'PROVIDER_SERVER_ERROR' : 'PROVIDER_ERROR');
         var providerCode = url.startsWith('https://open.feishu.cn/open-apis/') && Number.isSafeInteger(body?.code) && body.code > 0 ?
@@ -204,9 +263,39 @@ DocumentConnections.prototype.request = async function (url, options, feishuToke
         var failure = new Error(response.status === 403 ? '文档服务拒绝访问，请检查应用权限和文档共享设置。' :
             '文档服务请求失败（HTTP ' + response.status + providerCode + '），请检查授权、应用配置和文档访问权限。');
         failure.code = code;
+        failure.httpStatus = response.status;
         throw failure;
     }
     return body;
+};
+
+/** 保留流式响应以传输 Drive 文件，调用方负责消费响应。 */
+DocumentConnections.prototype.requestBinary = async function (url, options) {
+    var { signal, acceptedStatuses = [], ...requestOptions } = options;
+    var deadline = AbortSignal.timeout(120000);
+    var requestSignal = signal ? AbortSignal.any([signal, deadline]) : deadline;
+    var response;
+    var resumable = acceptedStatuses.includes(308);
+    try {
+        // Google uses HTTP 308 without Location to acknowledge a partially uploaded file.
+        response = await this.fetch(url, { ...requestOptions, redirect: resumable ? 'manual' : 'error', signal: requestSignal });
+    } catch {
+        if (signal?.aborted) { throw new Error('本次 Google Drive 文件传输已取消。'); }
+        throw Object.assign(new Error('Google Drive 文件传输失败，请检查网络。'), { code: 'PROVIDER_NETWORK_ERROR' });
+    }
+    if (response.ok || (resumable && response.status === 308 && !response.headers.has('location'))) { return response; }
+    if (response.body) { await response.body.cancel().catch(function () {}); }
+    var message = 'Google Drive 文件传输失败（HTTP ' + response.status + '）。';
+    var code = response.status >= 500 ? 'PROVIDER_SERVER_ERROR' : 'PROVIDER_ERROR';
+    if (response.status === 401) {
+        code = 'AUTH_EXPIRED';
+        message = 'Google Drive 拒绝了当前访问令牌。';
+    } else if (response.status === 403) {
+        message = 'Google Drive 拒绝了文件传输。请核对 OAuth 授权、文件或共享云端硬盘的权限及组织下载限制。';
+    } else if (response.status === 404) {
+        message = 'Google Drive 找不到文件。请核对文件链接及当前授权账号的访问权限。';
+    }
+    throw Object.assign(new Error(message), { code: code });
 };
 
 function feishuScopeError(issue, message) {
@@ -220,11 +309,12 @@ function feishuRefreshScopes(granted) {
     var scopes = Array.isArray(granted) ? granted : [];
     var documentScope = [FEISHU_DOCUMENT, FEISHU_DOCUMENT_READONLY].find(function (scope) { return scopes.includes(scope); });
     if (!documentScope) { throw feishuScopeError('missing_required', '本机保存的飞书授权缺少文档权限，请重新连接。'); }
-    return [documentScope, WIKI_SCOPE, COMMENT_SCOPE, 'offline_access'].filter(scope => scopes.includes(scope));
+    return [documentScope, WIKI_SCOPE, COMMENT_SCOPE, WIKI_LIST_SCOPE, WIKI_CREATE_SCOPE, 'offline_access']
+        .filter(scope => scopes.includes(scope));
 }
 
 /** 核对飞书返回的实际权限。诊断只展示权限标识，不回显厂商响应。 */
-function validateFeishuScopes(scopes, requested) {
+function validateFeishuScopes(scopes, requested, refreshing) {
     var documentScope = requested[0];
     if (!scopes.length) {
         throw feishuScopeError('missing_scope', '飞书令牌响应中缺少可核对的授权范围。请重新授权。');
@@ -234,7 +324,9 @@ function validateFeishuScopes(scopes, requested) {
         var issue = documentScope === FEISHU_DOCUMENT ? 'missing_required' : 'missing_readonly';
         throw feishuScopeError(issue, '飞书未授予「' + name + '」(' + documentScope + ')。请在飞书应用后台开通该用户身份权限，发布生效后重新授权。');
     }
-    var missing = [WIKI_SCOPE, COMMENT_SCOPE].filter(scope => requested.includes(scope) && !scopes.includes(scope));
+    var requiredFeatures = refreshing ? [WIKI_SCOPE, COMMENT_SCOPE] : [WIKI_SCOPE, COMMENT_SCOPE, WIKI_LIST_SCOPE];
+    var missing = requiredFeatures
+        .filter(scope => requested.includes(scope) && !scopes.includes(scope));
     if (missing.length) {
         throw feishuScopeError('missing_required', '飞书未授予 ' + missing.join('、') + '，请在飞书应用开通对应用户身份权限，发布生效后重新授权。');
     }
@@ -262,6 +354,8 @@ DocumentConnections.prototype.exchange = async function (provider, record, param
     if (provider === 'feishu') {
         if (refreshing) { requested = feishuRefreshScopes(record.grantedScopes); }
         fields.scope = requested.join(' ');
+    } else if (refreshing && record.grantedScopes?.includes(GOOGLE_DRIVE_SCOPE)) {
+        requested = [GOOGLE_DRIVE_SCOPE];
     }
     var request = {
         method: 'POST',
@@ -276,13 +370,20 @@ DocumentConnections.prototype.exchange = async function (provider, record, param
     }
     var scopes = typeof scopeText === 'string' ? scopeText.split(/\s+/).filter(Boolean) : [];
     if (provider === 'feishu') {
-        validateFeishuScopes(scopes, requested);
-    } else if (!scopes.includes(config.scopes[0]) || scopes.some(function (scope) { return !config.scopes.includes(scope); })) {
-        throw new Error('厂商返回的授权范围与所需只读权限不符，请使用专用 OAuth 客户端重新授权。');
+        validateFeishuScopes(scopes, requested, refreshing);
+    } else {
+        var fullDrive = requested.includes(GOOGLE_DRIVE_SCOPE);
+        var allowedScopes = fullDrive ? [GOOGLE_DRIVE_SCOPE, GOOGLE_DRIVE_METADATA_SCOPE] : requested;
+        if (!scopes.includes(requested[0]) || scopes.some(scope => !allowedScopes.includes(scope))) {
+            throw new Error('Google 返回的授权范围与请求的权限不符。请使用专用 OAuth 客户端重新授权。');
+        }
     }
     if (typeof data.access_token !== 'string' || !data.access_token || !(Number(data.expires_in) > 0) ||
         (typeof data.token_type !== 'string' || data.token_type.toLowerCase() !== 'bearer')) {
         throw new Error('厂商返回的授权信息不完整。');
+    }
+    if (provider === 'google-drive' && binding?.googleDriveContent && !data.refresh_token) {
+        throw new Error('Google 未返回可离线续期的授权。请在浏览器完成 Drive 授权后重试。');
     }
     record.accessToken = data.access_token;
     record.expiresAt = this.now() + Number(data.expires_in) * 1000;
@@ -295,11 +396,21 @@ DocumentConnections.prototype.connect = async function (provider, settings, bind
     this.checkStorage();
     var previous = this.pending.get(provider);
     var retry = settings && Object.keys(settings).length === 0 && previous?.kind === 'connect';
-    var inputs = validateSettings(provider, retry ? previous.settings : settings);
+    if (retry) {
+        settings = previous.settings.settings;
+        binding = previous.settings.binding;
+    }
+    var inputs = settings === null && binding?.prepare ? null : validateSettings(provider, settings);
     var self = this;
     return this.exclusive(provider, 'connect', async function (signal) {
         self.messages.delete(provider);
-        var record = Object.assign({ version: 1, provider: provider, verifiedAt: null }, inputs);
+        if (binding?.prepare) {
+            var prepared = await binding.prepare();
+            signal.throwIfAborted();
+            if (!inputs) { inputs = validateSettings(provider, prepared.settings); }
+            binding = Object.assign({}, binding, prepared.binding);
+        }
+        var record = Object.assign({ version: 1, provider: provider, verifiedAt: null, authorizationId: crypto.randomUUID() }, inputs);
         var params = { client_id: record.clientId, scope: authorizationScopes(provider, binding).join(' '), prompt: 'consent' };
         if (provider === 'google-drive') { params.access_type = 'offline'; }
         return loopback.authorize({ port: provider === 'feishu' ? self.feishuPort : 0,
@@ -317,11 +428,26 @@ DocumentConnections.prototype.connect = async function (provider, settings, bind
                     throw error;
                 } finally { attemptSignal.removeEventListener('abort', stopExchange); }
                 attemptSignal.throwIfAborted();
+                if (binding?.wikiRoot && canBrowseWikiNodes(record.grantedScopes)) {
+                    // 重新授权可能切换飞书账号，使用新凭据核验后才能保留根节点。
+                    try { record.wikiRoot = await verifyWikiRoot(self, binding.wikiRoot.url, attemptSignal, record); }
+                    catch {
+                        attemptSignal.throwIfAborted();
+                        self.messages.set(provider, '授权已保存。请重新核验并绑定飞书 Wiki 根节点。');
+                    }
+                }
+                if (binding?.verifyDocument) {
+                    try {
+                        await self.readMetadata(provider, record, attemptSignal);
+                        record.verifiedAt = new Date(self.now()).toISOString();
+                    } catch { attemptSignal.throwIfAborted(); }
+                }
+                if (binding?.check) { await binding.check(); }
                 await self.write(provider, record, attemptSignal);
-                return self.summary(provider, record, false);
+                return self.summary(provider, record, false, binding);
             }
         });
-    }, inputs);
+    }, { settings: inputs, binding: binding });
 };
 
 /** 停止本次浏览器授权，保留之前的凭据；已经开始提交的记录以保存结果为准。 */
@@ -338,18 +464,13 @@ DocumentConnections.prototype.cancelAuthorization = async function (provider, bi
 };
 
 /** 固定厂商和只读资源路径，取飞书文档元信息或 Google Drive 文件元数据。 */
-DocumentConnections.prototype.readMetadata = async function (provider, record) {
+DocumentConnections.prototype.readMetadata = async function (provider, record, signal) {
     if (provider === 'feishu') {
-        var documentId = await resolveDocument(this, record, parseDocumentId(record.documentId));
-        var result = await this.request('https://open.feishu.cn/open-apis/docx/v1/documents/' + documentId, {
-            headers: { Authorization: 'Bearer ' + record.accessToken }
-        });
-        var document = result.data && result.data.document;
-        if (!document || document.document_id !== documentId) { throw new Error('没有取得指定飞书文档的基本信息。'); }
-        return { documentId: document.document_id, title: document.title, revision: document.revision_id };
+        var documentId = await resolveDocument(this, record, parseDocumentId(record.documentId), signal);
+        return readDocumentMetadata(this, documentId, { Authorization: 'Bearer ' + record.accessToken }, signal);
     }
     var files = await this.request('https://www.googleapis.com/drive/v3/files?pageSize=1&fields=files(id%2Cname%2CmimeType)&q=trashed%3Dfalse', {
-        headers: { Authorization: 'Bearer ' + record.accessToken }
+        headers: { Authorization: 'Bearer ' + record.accessToken }, signal: signal
     });
     if (!Array.isArray(files.files)) { throw new Error('没有取得 Google Drive 文件元数据。'); }
     return files.files.map(function (file) { return { id: file.id, name: file.name, mimeType: file.mimeType }; });
@@ -383,11 +504,17 @@ DocumentConnections.prototype.withAccessToken = function (provider, operation) {
 
 DocumentConnections.prototype.withMetadata = function (provider, reveal) {
     var self = this;
-    return this.exclusive(provider, 'verify', async function () {
+    return this.exclusive(provider, 'verify', async function (signal) {
         var record = await self.read(provider);
         if (!record) { throw new Error('请先连接文档服务。'); }
         try {
-            var metadata = await self.authorizedRequest(provider, record, value => self.readMetadata(provider, value));
+            var metadata = await self.authorizedRequest(provider, record, async function (value) {
+                var result = await self.readMetadata(provider, value, signal);
+                if (!reveal && provider === 'google-drive' && value.grantedScopes?.includes(GOOGLE_DRIVE_SCOPE)) {
+                    value.docsApiState = await self.checkGoogleDocsApi(value, signal);
+                }
+                return result;
+            });
             record.verifiedAt = new Date(self.now()).toISOString();
             await self.write(provider, record);
             self.messages.delete(provider);
@@ -399,6 +526,21 @@ DocumentConnections.prototype.withMetadata = function (provider, reveal) {
             throw error;
         }
     });
+};
+
+DocumentConnections.prototype.checkGoogleDocsApi = async function (record, signal) {
+    try {
+        // Probe API availability without requiring access to a real document or writing to Drive.
+        await this.request('https://docs.googleapis.com/v1/documents/AgentWorkbenchAvailabilityProbe?fields=documentId', {
+            headers: { Authorization: 'Bearer ' + record.accessToken }, signal
+        });
+        return 'available';
+    } catch (error) {
+        signal?.throwIfAborted();
+        if (error.code === 'AUTH_EXPIRED') { throw error; }
+        if (error.code === 'GOOGLE_DOCS_API_DISABLED') { return 'disabled'; }
+        return error.httpStatus === 404 ? 'available' : 'unconfirmed';
+    }
 };
 
 DocumentConnections.prototype.verify = function (provider) { return this.withMetadata(provider, false); };
@@ -424,4 +566,4 @@ DocumentConnections.prototype.disconnect = async function (provider) {
     });
 };
 
-module.exports = { DocumentConnections, parseDocumentId };
+module.exports = { DocumentConnections, parseDocumentId, missingToolScopes, GOOGLE_DRIVE_SCOPE };

@@ -4,6 +4,8 @@ const DRIVE_FILES = 'https://www.googleapis.com/drive/v3/files';
 const FIELDS = 'id,name,mimeType,modifiedTime,webViewLink';
 const fileId = { type: 'string', pattern: '^[a-zA-Z0-9_-]{1,256}$' };
 
+function supportsGoogleDriveContent(version) { return ['2.0.0', '2.0.1'].includes(version); }
+
 const googleDriveTools = [
     {
         name: 'google_drive_list_files',
@@ -99,4 +101,4 @@ async function callGoogleDriveTool(connections, name, args = {}, signal) {
     });
 }
 
-module.exports = { googleDriveTools, callGoogleDriveTool };
+module.exports = { googleDriveTools, callGoogleDriveTool, supportsGoogleDriveContent };

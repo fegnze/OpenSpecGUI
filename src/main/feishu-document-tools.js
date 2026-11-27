@@ -5,13 +5,17 @@ const WIKI_SCOPE = 'wiki:node:read';
 const COMMENT_SCOPE = 'docs:document.comment:create';
 const READ = 'workbench_feishu_read_document';
 const COMMENT = 'workbench_feishu_add_comment';
+const READ_CONFIGURED = 'workbench_feishu_read_configured_document';
 const documentArgument = { type: 'string', description: '飞书 /docx/ 或 /wiki/ 链接，或新版文档 ID。', maxLength: 4096 };
 const validToken = value => typeof value === 'string' && /^[a-zA-Z0-9]{10,80}$/.test(value);
+const readRange = {
+    offset: { type: 'integer', minimum: 0, description: '上一段返回的 nextOffset，首段可省略。' },
+    limit: { type: 'integer', minimum: 1, maximum: 16000 }
+};
 const basicReadTool = { name: READ, description: '读取飞书新版文档纯文本，长文按 nextOffset 接着读取。',
     inputSchema: { type: 'object', additionalProperties: false, required: ['document'], properties: {
         document: { ...documentArgument, description: '飞书 /docx/ 链接或新版文档 ID。' },
-        offset: { type: 'integer', minimum: 0, description: '上一段返回的 nextOffset，首段可省略。' },
-        limit: { type: 'integer', minimum: 1, maximum: 16000 } } } };
+        ...readRange } } };
 const feishuTools = [
     { name: READ, description: '读取飞书文档纯文本，长文按 nextOffset 接着读取。传 inspectComment 可只读核对已有文末批注的块、评论 ID 和当前文末位置。',
         inputSchema: { ...basicReadTool.inputSchema, properties: { ...basicReadTool.inputSchema.properties, document: documentArgument,
@@ -24,6 +28,22 @@ const feishuTools = [
             properties: { document: documentArgument, text: { type: 'string', minLength: 1, maxLength: 10000 },
                 placement: { type: 'string', enum: ['document_end', 'whole_document'] } } } }
 ];
+const configuredReadTool = {
+    name: READ_CONFIGURED,
+    description: '读取当前项目在 Agent Workbench 配置的飞书文档，无需提供链接。用户按文档名称指明目标时，传入 title 核对标题，匹配后才读取正文。用户明确指定工作台配置的文档时可省略 title。长文按 nextOffset 接着读取。',
+    inputSchema: { type: 'object', additionalProperties: false, properties: {
+        title: { type: 'string', minLength: 1, maxLength: 512, description: '用户给出的完整文档标题，忽略首尾空白及大小写。' },
+        ...readRange
+    } }
+};
+
+function supportsFullFeishuTools(version) {
+    return version === '3.0.0' || version === '3.1.0' || supportsFeishuWikiTools(version);
+}
+
+function supportsFeishuWikiTools(version) {
+    return version === '3.2.0';
+}
 
 /** 将链接规范化。保留 wiki 类型，分享链接的跟踪参数不参与请求或存储。 */
 function parseDocumentId(value) {
@@ -60,6 +80,13 @@ async function resolveDocument(connections, record, reference, signal) {
     if (!node || !validToken(node.obj_token)) { throw new Error('飞书未返回知识库节点关联的文档。'); }
     if (node.obj_type !== 'docx') { throw new Error('该知识库节点指向其他类型的文件，目前工具支持新版文档（docx）。'); }
     return node.obj_token;
+}
+
+async function readDocumentMetadata(connections, documentId, headers, signal) {
+    const result = await connections.request(API + 'docx/v1/documents/' + documentId, { headers, signal });
+    const document = result.data?.document;
+    if (!document || document.document_id !== documentId) { throw new Error('没有取得指定飞书文档的基本信息。'); }
+    return { documentId, title: document.title, revision: document.revision_id };
 }
 
 /** 文本需有可显示的文字或内联对象。布局块由其子块提供正文。 */
@@ -122,11 +149,16 @@ function commentOnBlock(block, commentId) {
 }
 
 /** 仅将参数转为固定的飞书 OpenAPI 路径，返回内容与位置来自厂商结果。 */
-async function callFeishuTool(connections, name, args, signal) {
-    const tool = feishuTools.find(item => item.name === name);
+async function callFeishuTool(connections, name, args, signal, configuredDocument) {
+    const configured = name === READ_CONFIGURED;
+    const tool = configured ? configuredReadTool : feishuTools.find(item => item.name === name);
     if (!tool || !args || typeof args !== 'object' || Array.isArray(args) ||
         Object.keys(args).some(key => !Object.hasOwn(tool.inputSchema.properties, key))) { throw new Error('无效的飞书工具或参数。'); }
-    const reference = parseDocumentId(args.document);
+    if (configured && !configuredDocument) { throw new Error('当前宿主接入未配置飞书文档。请提供文档链接，或在工作台保存配置并更新接入。'); }
+    if (configured && Object.hasOwn(args, 'title') && (typeof args.title !== 'string' || !args.title.trim() || args.title.length > 512)) {
+        throw new Error('请提供有效的飞书文档标题。');
+    }
+    const reference = parseDocumentId(configured ? configuredDocument : args.document);
     const offset = args.offset === undefined ? 0 : args.offset;
     const limit = args.limit === undefined ? 6000 : args.limit;
     const inspection = args.inspectComment;
@@ -154,7 +186,14 @@ async function callFeishuTool(connections, name, args, signal) {
                 commentIdOnBlock: commentOnBlock(original, inspection.commentId), currentEnd: blockLocation(args.document, current),
                 clientVisibility: 'unverified' };
         }
-        if (name === READ) {
+        if (configured && args.title !== undefined) {
+            const { title } = await readDocumentMetadata(connections, documentId, headers, signal);
+            if (typeof title !== 'string' || title.trim().toLowerCase() !== args.title.trim().toLowerCase()) {
+                throw new Error('该名称与工作台配置的飞书文档标题不匹配。请提供目标文档的链接。');
+            }
+            signal?.throwIfAborted();
+        }
+        if (name === READ || configured) {
             const response = await connections.request(API + 'docx/v1/documents/' + documentId + '/raw_content', { headers, signal });
             const content = response.data?.content;
             if (typeof content !== 'string') { throw new Error('飞书未返回文档纯文本。'); }
@@ -197,4 +236,5 @@ async function callFeishuTool(connections, name, args, signal) {
     });
 }
 
-module.exports = { feishuTools, basicReadTool, callFeishuTool, parseDocumentId, resolveDocument, WIKI_SCOPE, COMMENT_SCOPE };
+module.exports = { feishuTools, basicReadTool, configuredReadTool, supportsFullFeishuTools, supportsFeishuWikiTools, callFeishuTool, parseDocumentId,
+    resolveDocument, readDocumentMetadata, WIKI_SCOPE, COMMENT_SCOPE };

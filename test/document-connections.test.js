@@ -3,6 +3,8 @@
 var assert = require('node:assert/strict');
 var crypto = require('node:crypto');
 var fs = require('node:fs/promises');
+var http = require('node:http');
+var { once } = require('node:events');
 var os = require('node:os');
 var path = require('node:path');
 var test = require('node:test');
@@ -10,7 +12,7 @@ var DocumentConnections = require('../src/main/document-connections').DocumentCo
 
 var DOC_ID = 'A'.repeat(27);
 var DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.metadata.readonly';
-var ScopedDocumentConnections = require('../src/main/scoped-document-connections').ScopedDocumentConnections;
+var { ScopedDocumentConnections, documentCredentialReference } = require('../src/main/scoped-document-connections');
 
 function fakeSecureStorage() {
     var key = crypto.randomBytes(32);
@@ -30,6 +32,35 @@ function fakeSecureStorage() {
     };
 }
 
+test('工作台和独立安装共用同一授权引用，令牌更新留在独立凭据库', async t => {
+    const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'doc-install-transfer-')));
+    t.after(() => fs.rm(root, { recursive: true, force: true }));
+    const userDataPath = path.join(root, 'workbench');
+    const installDataPath = path.join(root, 'agent-capabilities');
+    const service = new ScopedDocumentConnections({ userDataPath, installDataPath, safeStorage: fakeSecureStorage(),
+        accountQueues: new Map(), accounts: path.join(userDataPath, 'capability-projects', 'personal', 'document-accounts') });
+    for (const [vault, key] of [[service.vault, 7], [service.standaloneVault, 8]]) {
+        vault.key = async () => Buffer.alloc(32, key);
+        vault.lock = async (_reference, action) => action();
+    }
+    const provider = 'feishu';
+    const original = { version: 1, provider, authorizationId: 'test-grant', accessToken: 'first',
+        refreshToken: 'refresh-one', expiresAt: 1, grantedScopes: ['docx:document'] };
+    const reference = documentCredentialReference(original);
+    await service.write(provider, original);
+    await service.persistInstalledCredential(provider, reference);
+    await service.persistInstalledCredential(provider, reference, service.standaloneVault);
+    const standalone = await service.standaloneVault.read(reference);
+    assert.equal(standalone.accessToken, 'first');
+    assert.notEqual(service.standaloneVault.service, service.vault.service);
+    await service.standaloneVault.write(reference, { ...standalone, accessToken: 'second', refreshToken: 'refresh-two', expiresAt: 2 });
+    assert.equal((await service.read(provider)).accessToken, 'second');
+    await service.persistInstalledCredential(provider, reference, service.standaloneVault);
+    assert.equal((await service.vault.read(reference)).refreshToken, 'refresh-one');
+    await fs.rm(userDataPath, { recursive: true });
+    assert.equal((await service.standaloneVault.read(reference)).refreshToken, 'refresh-two');
+});
+
 async function callback(authorization, valid) {
     var url = new URL(authorization.searchParams.get('redirect_uri'));
     assert.equal(url.hostname, '127.0.0.1');
@@ -39,6 +70,57 @@ async function callback(authorization, valid) {
     await reply.text();
     return reply.status;
 }
+
+test('Google Drive 文件传输保留响应流，安全处理续传状态和厂商错误', async function () {
+    var response = new Response(Buffer.from([0, 255, 127]));
+    var fetchOptions;
+    var service = new DocumentConnections({
+        userDataPath: os.tmpdir(),
+        fetch: async function (_url, options) {
+            fetchOptions = options;
+            return response;
+        }
+    });
+    var url = 'https://www.googleapis.com/drive/v3/files/fixture?alt=media';
+    var result = await service.requestBinary(url, { headers: { Authorization: 'Bearer fixture' }, redirect: 'follow' });
+    assert.deepEqual(Buffer.from(await result.arrayBuffer()), Buffer.from([0, 255, 127]));
+    assert.equal(fetchOptions.redirect, 'error');
+    assert.ok(fetchOptions.signal instanceof AbortSignal);
+    response = new Response(null, { status: 308, headers: { Range: 'bytes=0-1023' } });
+    assert.equal((await service.requestBinary(url, { acceptedStatuses: [308] })).headers.get('range'), 'bytes=0-1023');
+    assert.equal('acceptedStatuses' in fetchOptions, false);
+    for (var [status, code, detail] of [
+        [401, 'AUTH_EXPIRED', '访问令牌'],
+        [403, 'PROVIDER_ERROR', '组织下载限制'],
+        [404, 'PROVIDER_ERROR', '授权账号'],
+        [503, 'PROVIDER_SERVER_ERROR', '503']
+    ]) {
+        response = new Response('fixture secret omitted from errors', { status });
+        await assert.rejects(service.requestBinary(url, {}), error => (
+            error.code === code && error.message.includes(detail) && !error.message.includes('fixture secret')
+        ));
+    }
+});
+
+test('Drive 分片上传接收真实 HTTP 308 回执且不会跟随重定向', async function (t) {
+    var hits = [];
+    var server = http.createServer(function (request, response) {
+        hits.push(request.url);
+        response.writeHead(308, request.url === '/partial' ? { Range: 'bytes=0-1023' } : { Location: '/partial' });
+        response.end();
+    });
+    server.listen(0, '127.0.0.1');
+    t.after(function () { return new Promise(resolve => server.close(resolve)); });
+    await once(server, 'listening');
+    var base = 'http://127.0.0.1:' + server.address().port;
+    var service = new DocumentConnections({ userDataPath: os.tmpdir() });
+    var options = { method: 'PUT', acceptedStatuses: [308] };
+    var partial = await service.requestBinary(base + '/partial', options);
+    assert.equal(partial.headers.get('range'), 'bytes=0-1023');
+    await partial.body?.cancel();
+    await assert.rejects(service.requestBinary(base + '/redirect', options), /HTTP 308/);
+    assert.deepEqual(hits, ['/partial', '/redirect']);
+});
 
 for (var provider of ['feishu', 'google-drive']) {
     (function (id) {
