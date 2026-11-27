@@ -5,8 +5,11 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
+const { createHash } = require('node:crypto');
 const { execFileSync, spawnSync } = require('node:child_process');
 const { CapabilityRegistry } = require('../src/main/capability-registry');
+const { installedDataPath } = require('../src/main/installed-skill-command.cjs');
+const { createLegacyRuleCatalog } = require('./fixtures');
 
 const source = path.resolve(__dirname, '../src/main/workbench-hook.cjs');
 const noUserGit = { PATH: '/usr/bin:/bin', GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
@@ -18,9 +21,11 @@ async function fixture(t) {
     const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'workbench-hook-')));
     t.after(() => fs.rm(dir, { recursive: true, force: true }));
     const userData = path.join(dir, 'user data');
+    const fixtureHome = path.join(dir, 'home');
     const runner = path.join(userData, 'host-integration', 'bin', 'workbench-hook.cjs');
     await fs.mkdir(path.dirname(runner), { recursive: true });
     await fs.copyFile(source, runner);
+    await fs.copyFile(require.resolve('../src/main/installed-skill-command.cjs'), path.join(path.dirname(runner), 'installed-skill-command.cjs'));
     const root = path.join(dir, 'repository');
     await fs.mkdir(path.join(root, 'docs'), { recursive: true });
     git(root, 'init', '-q');
@@ -32,16 +37,19 @@ async function fixture(t) {
     const projects = [{ id: 'main', rootPath: root }, { id: 'second', rootPath: other }];
     const saveProjects = entries => fs.writeFile(path.join(userData, 'projects.json'), JSON.stringify({ version: 1, projects: entries }));
     await saveProjects(projects);
+    const legacyCatalogRoot = await createLegacyRuleCatalog(dir);
 
-    async function bind(projectId, host, id, version = '1.0.0') {
-        const registry = new CapabilityRegistry({ userDataPath: userData, getActive: () => projects.find(p => p.id === projectId) });
-        const { planId } = await registry.preview({ operation: 'bind', id, version, host, scope: 'project', projectId });
+    async function bind(projectId, host, id, historicalVersion) {
+        const catalogRoot = ['task-scope', 'verify-changes'].includes(id) ? legacyCatalogRoot : undefined;
+        const registry = new CapabilityRegistry({ userDataPath: userData, catalogRoot, getActive: () => projects.find(p => p.id === projectId) });
+        const { planId } = await registry.preview({ operation: 'bind', id, version: historicalVersion, host, scope: 'project', projectId },
+            { historical: Boolean(historicalVersion) });
         await registry.apply({ planId, projectId });
     }
 
     function invoke(host, event, useAppSource = false) {
         const result = spawnSync(process.execPath, [useAppSource ? source : runner, '--host', host], { cwd: dir, encoding: 'utf8',
-            env: useAppSource ? { OPENSPEC_GUI_HOOK_USER_DATA: userData } : {},
+            env: { HOME: fixtureHome, ...(useAppSource ? { OPENSPEC_GUI_HOOK_USER_DATA: userData } : {}) },
             input: JSON.stringify(event), timeout: 5000 });
         assert.equal(result.error, undefined);
         return { ...result, output: result.stdout ? JSON.parse(result.stdout).hookSpecificOutput : null };
@@ -51,8 +59,94 @@ async function fixture(t) {
         const base = path.join(userData, 'host-integration', 'receipts', projectId, host);
         return Promise.all((await fs.readdir(base)).sort().map(async file => JSON.parse(await fs.readFile(path.join(base, file)))));
     }
-    return { root, other, dir, userData, bind, invoke, receipts, projects, saveProjects };
+    return { root, other, dir, userData, fixtureHome, bind, invoke, receipts, projects, saveProjects };
 }
+
+test('内置飞书缺陷入口随工作树和宿主注入并启动随包 Skill', async t => {
+    const f = await fixture(t);
+    const { HostLauncher } = require('../src/main/host-launcher');
+    const launcher = new HostLauncher(f.userData);
+    await launcher.install();
+
+    for (const host of ['codex', 'claude', 'dsh']) {
+        await f.bind('main', host, 'feishu-defect-agent');
+        const event = host === 'dsh' ? 'system-prompt/assemble' : 'SessionStart';
+        const { output } = f.invoke(host, { cwd: f.root, hook_event_name: event });
+        assert.match(output.additionalContext, /飞书缺陷|feishu-defect-agent/);
+        assert.ok(output.additionalContext.includes('--defect ' + host));
+        assert.doesNotMatch(output.additionalContext, /--binding|reference\.json|project\.json/);
+    }
+
+    const cli = (cwd, host, ...args) => {
+        const result = spawnSync(launcher.file, ['--defect', host, ...args], {
+            cwd, encoding: 'utf8', timeout: 5000, env: { ...process.env, PATH: '/usr/bin:/bin' }
+        });
+        assert.equal(result.error, undefined);
+        return { code: result.status, output: JSON.parse(result.stdout) };
+    };
+    const help = cli(f.root, 'dsh', '--help');
+    assert.equal(help.code, 0);
+    assert.ok(help.output.commands.prepare);
+    const status = cli(f.root, 'claude', 'status');
+    assert.equal(status.code, 1);
+    assert.deepEqual(status.output.error, { code: 'USAGE', message: '--run is required', details: {} });
+    const mismatch = cli(f.other, 'dsh', '--help');
+    assert.equal(mismatch.code, 1);
+    assert.match(mismatch.output.error.message, /当前工作树和宿主/);
+    const override = cli(f.root, 'dsh', 'doctor', '--binding', 'local.json');
+    assert.equal(override.code, 1);
+    assert.match(override.output.error.message, /由工作台/);
+});
+
+test('原生接入和解除后旧钩子不再加载该能力，其他旧绑定继续工作', async t => {
+    const f = await fixture(t);
+    await f.bind('main', 'codex', 'portable-paths');
+    await f.bind('main', 'codex', 'archive-synced-specs');
+    await f.bind('main', 'codex', 'feishu-defect-agent');
+    await f.bind('main', 'claude', 'portable-paths');
+    await fs.mkdir(path.join(f.root, 'openspec'));
+    const key = createHash('sha256').update(f.root).digest('hex');
+    const save = async (id, removed) => {
+        const directory = path.join(f.userData, 'agent-installations', key, 'codex', id);
+        await fs.mkdir(directory, { recursive: true });
+        await fs.writeFile(path.join(directory, 'active.json'), JSON.stringify({ root: f.root, host: 'codex', id, removed }));
+    };
+    const session = { hook_event_name: 'SessionStart', cwd: f.root };
+    const write = { hook_event_name: 'PreToolUse', cwd: f.root, tool_name: 'apply_patch',
+        tool_input: { command: '*** Begin Patch\n*** Update File: docs/guide.md\n@@\n+' + path.join(f.root, 'code.js') + '\n*** End Patch' } };
+    assert.equal(f.invoke('codex', write).output.permissionDecision, 'deny');
+    assert.match(f.invoke('codex', session).output.additionalContext, /--archive preflight/);
+    await save('archive-synced-specs', false);
+    for (const removed of [false, true]) {
+        await save('portable-paths', removed);
+        const context = f.invoke('codex', session).output.additionalContext;
+        assert.match(context, /feishu-defect-agent/);
+        assert.doesNotMatch(context, /portable-paths|--archive preflight/);
+        assert.equal(f.invoke('codex', write).output, null);
+        assert.match(f.invoke('claude', session).output.additionalContext, /portable-paths/);
+    }
+});
+
+test('独立 Claude 接入取代旧会话钩子的飞书缺陷入口', async t => {
+    const f = await fixture(t);
+    await f.bind('main', 'claude', 'portable-paths');
+    await f.bind('main', 'claude', 'feishu-defect-agent');
+    const session = { hook_event_name: 'SessionStart', cwd: f.root };
+    const key = createHash('sha256').update(f.root).digest('hex');
+    const relative = path.join('agent-installations', key, 'claude', 'feishu-defect-agent');
+    // 旧安装目录可能只剩历史快照，没有 active.json。
+    await fs.mkdir(path.join(f.userData, relative, 'historical'), { recursive: true });
+    assert.match(f.invoke('claude', session).output.additionalContext, /--defect claude/);
+
+    const retained = path.join(installedDataPath(f.fixtureHome), relative);
+    await fs.mkdir(retained, { recursive: true });
+    for (const removed of [false, true]) {
+        await fs.writeFile(path.join(retained, 'active.json'), JSON.stringify({ root: f.root, host: 'claude', id: 'feishu-defect-agent', removed }));
+        const context = f.invoke('claude', session).output.additionalContext;
+        assert.doesNotMatch(context, /feishu-defect-agent|--defect claude/);
+        assert.match(context, /portable-paths/);
+    }
+});
 
 test('DSH 原生文档工具按模型步骤选择，并在调用时重查会话工作树', async t => {
     const f = await fixture(t);
@@ -65,8 +159,8 @@ test('DSH 原生文档工具按模型步骤选择，并在调用时重查会话�
     t.after(() => new Promise(resolve => server.close(resolve)));
     const launcher = new HostLauncher(f.userData);
     await launcher.install();
-    await f.bind('main', 'dsh', 'feishu', '3.0.0');
-    await f.bind('second', 'claude', 'feishu', '3.0.0');
+    await f.bind('main', 'dsh', 'feishu');
+    await f.bind('second', 'claude', 'feishu');
     const { apply } = await import('../src/main/dsh-plugin/index.mjs');
     const tools = new Map();
     apply({
@@ -119,11 +213,11 @@ test('DSH 原生文档工具按模型步骤选择，并在调用时重查会话�
         assert.equal(await read.when(step()), true);
         assert.equal(await inspect.when(step()), false);
         assert.equal(await comment.when(step()), false);
-        await assert.rejects(inspect.definition.execute(inspection, context), /当前绑定版本不支持/);
-        await assert.rejects(read.definition.execute(inspection, context), /当前绑定版本不支持/);
-        await assert.rejects(read.definition.execute(input, context), /需要在此宿主选用飞书 3.0/);
+        await assert.rejects(inspect.definition.execute(inspection, context), /工具不支持该参数/);
+        await assert.rejects(read.definition.execute(inspection, context), /工具不支持该参数/);
+        await assert.rejects(read.definition.execute(input, context), /需要当前工作台提供知识库功能/);
         await assert.rejects(read.definition.execute({ document: inspection.document }, context), /能力绑定页面连接文档服务/);
-        await assert.rejects(execute(f.userData, services, 'dsh', { action: 'call', cwd, name: read.definition.name, arguments: inspection }), /当前绑定版本不支持/);
+        await assert.rejects(execute(f.userData, services, 'dsh', { action: 'call', cwd, name: read.definition.name, arguments: inspection }), /工具不支持该参数/);
     }
 });
 
@@ -214,10 +308,10 @@ test('绑定版本和本机快照异常不被记成已校验，未知事件安�
 test('会话按实际物化内容核验规范与完整 Skill，路径检查只核验绑定的规范', async t => {
     const f = await fixture(t);
     await f.bind('main', 'codex', 'portable-paths');
-    await f.bind('main', 'codex', 'feishu-defect-agent', '1.2.0');
+    await f.bind('main', 'codex', 'feishu-defect-agent');
     const data = JSON.parse(await fs.readFile(path.join(f.userData, 'capabilities', 'registry.json')));
     const rule = data.records.find(r => r.id === 'portable-paths').versions[0].localEntry;
-    const skill = data.records.find(r => r.id === 'feishu-defect-agent').versions[0].localEntry;
+    const { localEntry: skill, version } = data.records.find(r => r.id === 'feishu-defect-agent').versions[0];
     const start = () => f.invoke('codex', { cwd: f.root, hook_event_name: 'SessionStart' });
     const verifyIssue = async id => {
         const run = start();
@@ -238,17 +332,17 @@ test('会话按实际物化内容核验规范与完整 Skill，路径检查只�
     const scriptBytes = await fs.readFile(script);
     const scriptMode = (await fs.stat(script)).mode & 0o777;
     await fs.writeFile(script, Buffer.alloc(scriptBytes.length, 66));
-    await verifyIssue('feishu-defect-agent@1.2.0');
+    await verifyIssue('feishu-defect-agent@' + version);
     const check = f.invoke('codex', { cwd: f.root, hook_event_name: 'PreToolUse', tool_name: 'apply_patch',
         tool_input: { command: '*** Begin Patch\n*** Update File: docs/guide.md\n@@\n+' + f.root + '/file.md\n*** End Patch' } });
     assert.equal(check.output.permissionDecision, 'deny');
 
     await fs.unlink(script);
-    await verifyIssue('feishu-defect-agent@1.2.0');
+    await verifyIssue('feishu-defect-agent@' + version);
     await fs.writeFile(script, scriptBytes, { mode: scriptMode });
     const extra = path.join(path.dirname(skill), 'extra.mjs');
     await fs.writeFile(extra, 'unexpected\n', { mode: 0o600 });
-    await verifyIssue('feishu-defect-agent@1.2.0');
+    await verifyIssue('feishu-defect-agent@' + version);
     await fs.unlink(extra);
     assert.equal(start().status, 0);
 });

@@ -24,7 +24,7 @@ function toolRef(source) {
     return null;
 }
 
-async function readSource(kind, source, descriptor) {
+async function readSource(kind, source, descriptor, guide) {
     if (!descriptor && (kind === 'mcp' || (kind === 'tool' && toolRef(source)))) {
         const normalized = kind === 'mcp' ? remoteSource(source) : source;
         return { digest: digest(normalized), source: normalized, files: [], requirements: {} };
@@ -67,6 +67,15 @@ async function readSource(kind, source, descriptor) {
         } finally { await handle.close(); }
     }
     await visit(isSkill ? root : entry, 0);
+    if (guide !== undefined) {
+        if (!descriptor || kind !== 'rule' || typeof guide !== 'string' || guide === path.basename(entry) ||
+            !/^(?:[a-z0-9-]+\/)*[a-z0-9-]+\.md$/.test(guide)) {
+            throw new Error('随包规范的手册位置无效');
+        }
+        const file = path.join(root, guide);
+        if (await fs.realpath(file) !== file || !(await fs.lstat(file)).isFile()) { throw new Error('随包规范的手册无效'); }
+        await visit(file, 0);
+    }
     const main = files.find(f => f.path === path.basename(source));
     if (!main) { throw new Error('未找到入口文件'); }
     const text = Buffer.from(main.data, 'base64').toString('utf8');

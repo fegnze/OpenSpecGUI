@@ -10,6 +10,9 @@ const { CapabilityRegistry } = require('../src/main/capability-registry');
 const { ChangeArchiveService } = require('../src/main/change-archive-service');
 const { readArchivePolicy } = require('../src/main/archive-binding-policy');
 const { createArchiveFixture } = require('./archive-fixture');
+const { createHash } = require('node:crypto');
+const { planArchiveRuntime, archiveRuntimeEntry } = require('../src/main/installed-archive-plan');
+const { createLegacyRuleCatalog } = require('./fixtures');
 
 async function setup(t, options) {
     const f = await createArchiveFixture(options);
@@ -74,6 +77,45 @@ test('工作树启用同步规则后，桌面及 Agent 预检均阻止尚未同�
     assert.equal(agent.status, 1);
     await assert.rejects(service.prepare(request), { code: agent.result.code, message: agent.result.message });
     assert.equal(await fs.readFile(path.join(f.root, 'openspec/specs/example/spec.md'), 'utf8'), f.main);
+});
+
+test('宿主的独立归档快照在标准 Node 中保留正式规范及工作树边界检查', async t => {
+    const f = await createArchiveFixture();
+    t.after(f.cleanup);
+    assert.equal(spawnSync('/usr/bin/git', ['init', '-q'], { cwd: f.root }).status, 0);
+    const userDataPath = path.join(f.base, 'independent');
+    const directory = path.join(userDataPath, 'archive-capability', 'revision');
+    const id = 'archive-synced-specs';
+    const ctx = { root: f.root, host: 'codex', projectId: 'fixture' };
+    const planned = await planArchiveRuntime({ id, ctx, userDataPath, command: f.cli });
+    await planned.stage({ directory });
+    const file = path.join(directory, 'snapshot.json');
+    const activeFile = path.join(path.dirname(directory), 'active.json');
+    const configRevision = createHash('sha256').update(JSON.stringify(planned.config)).digest('hex');
+    const state = { id, root: ctx.root, host: ctx.host, revision: 'revision', configRevision, snapshotFile: file };
+    await fs.writeFile(file, JSON.stringify({ ...state, schema: 1, activeFile, config: planned.config }), { mode: 0o600 });
+    await fs.writeFile(activeFile, JSON.stringify(state), { mode: 0o600 });
+    const invoke = (...args) => {
+        const cwd = args.pop();
+        const result = spawnSync(process.execPath, [path.join(directory, archiveRuntimeEntry), file, ...args], {
+            cwd, encoding: 'utf8', timeout: 20000, env: { PATH: '/usr/bin:/bin', OPENSPEC_GUI_CLI: '/nonexistent/other-cli' }
+        });
+        assert.ifError(result.error);
+        return { status: result.status, body: JSON.parse(result.stdout) };
+    };
+    assert.equal(invoke('preflight', f.changeId, f.root).body.code, 'ARCHIVE_SYNC_REQUIRED');
+    assert.equal(invoke('preflight', f.changeId, f.base).status, 1);
+    const spec = 'openspec/specs/example/spec.md';
+    const delta = await fs.readFile(path.join(f.root, f.source, 'specs/example/spec.md'), 'utf8');
+    await f.write(spec, f.main + '\n' + delta.replace('## ADDED Requirements', '').trim() + '\n');
+    const preview = invoke('preflight', f.changeId, path.join(f.root, 'openspec'));
+    assert.equal(preview.status, 0, preview.body.message);
+    assert.equal(preview.body.status, 'ready');
+    const commit = invoke('commit', f.changeId, '--review', preview.body.reviewFingerprint, f.root);
+    assert.equal(commit.status, 0, commit.body.message);
+    assert.equal(commit.body.status, 'archived');
+    await fs.writeFile(activeFile, JSON.stringify({ ...state, revision: 'updated' }));
+    assert.match(invoke('preflight', f.changeId, f.root).body.message, /更新或解除/);
 });
 
 test('Agent 确认时只在快照中调用 CLI archive，并通过工作台事务提交', async t => {
@@ -146,9 +188,10 @@ test('Agent 保留与已写入规范冲突的外部内容并返回恢复记录',
     assert.equal(retry.result.recoveries[0].recordPath, blocked.recordPath);
 });
 
-test('绑定变更验证的 OpenSpec 工作树收到受控归档命令，同机其他宿主独立', async t => {
+test('已有变更验证绑定的 OpenSpec 工作树收到受控归档命令，同机其他宿主独立', async t => {
     const f = await setup(t);
-    const registry = new CapabilityRegistry({ userDataPath: f.userDataPath, getActive: () => f.project });
+    const catalogRoot = await createLegacyRuleCatalog(f.base);
+    const registry = new CapabilityRegistry({ userDataPath: f.userDataPath, catalogRoot, getActive: () => f.project });
     const { planId } = await registry.preview({ operation: 'bind', id: 'verify-changes', version: '1.0.0',
         host: 'codex', scope: 'project', projectId: f.project.id });
     await registry.apply({ planId, projectId: f.project.id });

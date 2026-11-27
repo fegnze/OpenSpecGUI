@@ -20,6 +20,12 @@ function supportedVersion(version) {
 
 const pluginPath = path.join(__dirname, 'dsh-plugin', 'index.mjs').replace(/\/app\.asar\//, '/app.asar.unpacked/');
 
+function installedEntry(userDataPath) {
+    const directory = path.join(userDataPath, 'agent-installations', 'dsh-host');
+    return { id: 'openspec-gui-workbench', name: path.join(directory, 'index.mjs'),
+        config: { runnerPath: path.join(directory, 'workbench-dsh') } };
+}
+
 async function desktopPatchPath(home, env) {
     const dshHome = env.DSH_HOME?.trim() || path.join(home, '.dsh');
     if (!path.isAbsolute(dshHome)) { throw new Error('请为 DSH_HOME 设置绝对路径后重新检测。'); }
@@ -27,7 +33,7 @@ async function desktopPatchPath(home, env) {
     return path.join(directory, 'cordis.patch.yml');
 }
 
-async function inspectDsh({ version, home, env = {}, runnerPath }) {
+async function inspectDsh({ version, home, env = {}, runnerPath, installDataPath }) {
     const supported = supportedVersion(version);
     const result = { status: 'incompatible', detail: '此接入支持 DeepSeek Harness 桌面版 0.2.2-rc.5 起的 0.2.x 系列。',
         events: hooks.map(event => ({ ...event, supported })), targets: [], nextSteps: [] };
@@ -38,6 +44,18 @@ async function inspectDsh({ version, home, env = {}, runnerPath }) {
     catch { return { ...result, status: 'unknown', detail: '此工作台缺少供 DeepSeek Harness 加载的插件文件，请重新安装完整应用。' }; }
     try {
         result.configurationPath = await desktopPatchPath(home, env);
+        const userDataPath = path.resolve(path.dirname(runnerPath), '../..');
+        const standalone = installDataPath || path.join(path.dirname(userDataPath), 'Agent Capabilities');
+        for (const directory of new Set([standalone, userDataPath])) {
+            const entry = installedEntry(directory);
+            if (await inspectDshPatch(result.configurationPath, entry) !== 'present') { continue; }
+            const available = await Promise.all([fs.access(entry.name), fs.access(entry.config.runnerPath, fs.constants.X_OK)])
+                .then(() => true, () => false);
+            return { ...result, independent: true, runnerPath: entry.config.runnerPath,
+                status: available ? 'configured' : 'conflict',
+                detail: available ? '桌面 profile 已登记能力插件。' : '独立能力插件文件缺失，请在当前项目重新接入。',
+                nextSteps: ['在 DeepSeek Harness 打开当前项目的新会话以核验实际加载。'] };
+        }
         const entry = { id: 'openspec-gui-workbench', name: pluginPath, config: { runnerPath } };
         const checked = await inspectDshPatch(result.configurationPath, entry);
         if (checked === 'conflict') {
@@ -52,4 +70,4 @@ async function inspectDsh({ version, home, env = {}, runnerPath }) {
     }
 }
 
-module.exports = { inspectDsh, desktopPatchPath, pluginPath };
+module.exports = { inspectDsh, desktopPatchPath, pluginPath, installedEntry };

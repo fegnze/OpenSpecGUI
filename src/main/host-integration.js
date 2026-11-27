@@ -21,9 +21,10 @@ const hosts = [
 
 /** 从工作台进程指定的用户安装位置检查宿主。探测与打开的项目无关。 */
 class HostIntegration {
-    constructor({ userDataPath, getActive = () => null, home = os.homedir(), env = process.env, baseDirs, maintainInstalledPaths = false,
+    constructor({ userDataPath, installDataPath, getActive = () => null, home = os.homedir(), env = process.env, baseDirs, maintainInstalledPaths = false,
         applicationDirs = ['/Applications', path.join(home, 'Applications')] }) {
         this.userDataPath = userDataPath;
+        this.installDataPath = installDataPath;
         this.getActive = getActive;
         this.queue = Promise.resolve();
         this.completed = new Map();
@@ -51,28 +52,27 @@ class HostIntegration {
             const registration = this.registrationFor('dsh');
             const record = await registration.readLedger();
             if (!record) { return; }
-            const { desktopPatchPath, pluginPath } = require('./dsh-host-adapter');
+            const { desktopPatchPath, pluginPath, installedEntry } = require('./dsh-host-adapter');
             if (record.entry.name === pluginPath || record.targetPath !== await desktopPatchPath(this.home, this.env)) { return; }
+            const { inspectDshPatch } = require('./dsh-registration');
+            if (await inspectDshPatch(record.targetPath, installedEntry(this.userDataPath)) === 'present') { return; }
+            if (this.installDataPath && await inspectDshPatch(record.targetPath, installedEntry(this.installDataPath)) === 'present') { return; }
             await fs.access(pluginPath);
             await registration.relocate({ targetPath: record.targetPath, runnerPath: this.runnerPath, pluginPath });
         } catch (reason) { console.error('工作台宿主入口路径待恢复。', reason.message); }
     }
 
-    inspect() {
+    inspect({ readOnly = false } = {}) {
         return this.enqueue(async () => {
-            await this.refreshInstalledPaths();
+            if (!readOnly) { await this.refreshInstalledPaths(); }
             return this.snapshot();
         });
     }
 
-    /** 只从主进程当前选中的项目读取历史回执，切换项目时丢弃旧请求。 */
-    async records({ projectId, host, cursor }) {
-        const project = this.getActive();
-        if (!project || project.id !== projectId) { throw new Error('当前项目已切换，请刷新记录。'); }
-        const { readHookRecords } = require('./host-verification');
-        const result = await readHookRecords({ userDataPath: this.userDataPath, project, host, cursor });
-        if (this.getActive()?.id !== projectId) { throw new Error('当前项目已切换，请刷新记录。'); }
-        return result;
+    inspectCapabilityHost(id) {
+        const host = hosts.find(row => row.id === id);
+        if (!host) { throw new Error('请选择有效宿主'); }
+        return this.inspectHost(host);
     }
 
     async snapshot() {
@@ -151,6 +151,19 @@ class HostIntegration {
     async plan(host) {
         const row = await this.inspectHost(host);
         try {
+            if (row.independent) {
+                const versionSince = await this.versionSince(row);
+                const entry = await fs.stat(row.runnerPath).catch(() => null);
+                row.receiptsDirectory = path.join(this.userDataPath, 'host-integration', 'receipts');
+                row.installEvents = [];
+                row.removeEvents = [];
+                row.canInstall = false;
+                row.canRemove = false;
+                row.verificationEligible = row.status === 'configured' && versionSince !== null && Boolean(entry);
+                row.verifiedSince = row.verificationEligible ? Math.max(versionSince, Math.floor(entry.mtimeMs)) : null;
+                row.planId = createHash('sha256').update(JSON.stringify(row)).digest('hex');
+                return row;
+            }
             const [state, launcher, versionSince] = await Promise.all([
                 this.registrationFor(host.id).state(host.id), this.launcher.state(), this.versionSince(row)
             ]);
@@ -247,7 +260,7 @@ class HostIntegration {
         }
         try {
             const result = await host.inspect({ version: row.version, executable: cli.file, home: this.home,
-                env: this.env, runnerPath: this.runnerPath, cliDirs: cli.dirs });
+                env: this.env, runnerPath: this.runnerPath, cliDirs: cli.dirs, installDataPath: this.installDataPath });
             return { ...row, ...result };
         } catch (error) {
             if (error.code === 'MODULE_NOT_FOUND') {

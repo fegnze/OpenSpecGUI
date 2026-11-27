@@ -26,7 +26,7 @@ function parseArguments(args) {
 }
 
 /** 预检与写入分别调用；写入前复核当前工作树和用户已查看的全部输入。 */
-async function archiveFromAgent({ args, project, userDataPath }) {
+async function archiveFromAgent({ args, project, userDataPath, getArchivePolicy, cliOptions }) {
     const request = parseArguments(args);
     if (!project) { throw fail('ARCHIVE_PROJECT_MISSING', '请在工作台已登记的 OpenSpec 项目中运行归档检查。'); }
     const root = project.rootPath;
@@ -36,7 +36,7 @@ async function archiveFromAgent({ args, project, userDataPath }) {
         return { status: 'blocked', code: 'ARCHIVE_RECOVERY_REQUIRED', projectId: project.id, root,
             changeId: request.changeId, message: '请在工作台查看未决归档的恢复说明。', recoveries: pending };
     }
-    const options = { getArchivePolicy: projectRoot => readArchivePolicy(userDataPath, projectRoot), cliOptions: {
+    const options = { getArchivePolicy: getArchivePolicy || (projectRoot => readArchivePolicy(userDataPath, projectRoot)), cliOptions: cliOptions || {
         command: process.env.OPENSPEC_GUI_CLI,
         bundledCommand: process.resourcesPath && path.join(process.resourcesPath, 'bin', process.platform === 'win32' ? 'openspec.cmd' : 'openspec')
     } };

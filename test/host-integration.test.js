@@ -190,6 +190,40 @@ test('过期计划可重新检测，移动宿主目录时按原路径解除，�
     assert.equal(await fs.readFile(installed.runnerPath, 'utf8'), 'manually replaced');
 });
 
+test('独立 DSH 插件沿用项目接入，旧版全局操作不改写已迁移登记', async t => {
+    const { home, userDataPath, service } = await isolatedSetup(t);
+    const appRoot = path.join(home, 'Applications');
+    service.applicationDirs = [appRoot];
+    const bin = path.join(appRoot, 'DeepSeek Harness.app/Contents/Resources/runtime/cli/bin');
+    await fs.mkdir(bin, { recursive: true });
+    await fs.writeFile(path.join(bin, 'dsh'), '#!/bin/sh\necho 0.2.2-rc.5\n', { mode: 0o755 });
+    const initial = forHost(await service.inspect(), 'dsh');
+    await service.install(request(initial));
+    const legacy = service.registrationFor('dsh');
+    const record = await legacy.readLedger();
+    await legacy.save({ ...record, entry: { ...record.entry, name: '/moved/app/index.mjs' } });
+    const { plan } = require('../src/main/installed-dsh-registration');
+    // 模拟用户启动新工作台前旧应用所在位置已经改变。
+    const oldText = await fs.readFile(record.targetPath, 'utf8');
+    await fs.writeFile(record.targetPath, oldText.replace(record.entry.name, '/moved/app/index.mjs'));
+    const installation = await plan({ userDataPath, targetPath: record.targetPath, node: await fs.realpath(process.execPath) });
+    for (const edit of installation.edits) {
+        await fs.mkdir(path.dirname(edit.path), { recursive: true });
+        await fs.writeFile(edit.path, edit.after, { mode: edit.mode });
+    }
+    service.maintainInstalledPaths = true;
+    const before = await fs.readFile(record.targetPath, 'utf8');
+    const row = forHost(await service.inspect(), 'dsh');
+    assert.equal(row.status, 'configured');
+    assert.equal(row.independent, true);
+    assert.equal(row.runnerPath, installation.dsh.entry.config.runnerPath);
+    assert.equal(row.canInstall, false);
+    assert.equal(row.canRemove, false);
+    assert.equal(row.verificationEligible, true);
+    await assert.rejects(service.remove(request(row)), /状态已变化/);
+    assert.equal(await fs.readFile(record.targetPath, 'utf8'), before);
+});
+
 test('DeepSeek Harness 使用桌面自带 CLI，预览、重复接入及解除均指向 desktop profile', async t => {
     const { home, service } = await isolatedSetup(t);
     const appRoot = path.join(home, 'Applications');

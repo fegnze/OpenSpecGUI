@@ -53,7 +53,8 @@ function describe(snapshot, kind) {
     }
     if (names.size > 512 || digest(JSON.stringify(snapshot.files)) !== snapshot.digest) { throw invalid(); }
     const entry = kind === 'skill' ? 'SKILL.md' : path.basename(snapshot.source);
-    if (!files.has(entry) || (kind !== 'skill' && files.size !== 1) || (kind === 'rule' && !/\.md$/i.test(entry))) { throw invalid(); }
+    if (!files.has(entry) || (kind === 'tool' && files.size !== 1) ||
+        (kind === 'rule' && [...files.keys()].some(file => !/\.md$/i.test(file)))) { throw invalid(); }
     return { files, directories, entry };
 }
 

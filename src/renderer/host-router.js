@@ -10,7 +10,7 @@
 }(typeof window === 'undefined' ? null : window, function () {
     'use strict';
 
-    var VIEWS = ['overview', 'specs', 'archives', 'detail', 'search', 'initiatives', 'initiative', 'binding', 'hook-records', 'host-setup'];
+    var VIEWS = ['overview', 'specs', 'archives', 'detail', 'search', 'initiatives', 'initiative', 'binding'];
 
     function safeValue(params, name, maximum) {
         var value = params.get(name) || '';
@@ -21,16 +21,21 @@
         var params = new URLSearchParams(String(hash || '').replace(/^#/, ''));
         var requestedView = safeValue(params, 'view', 32) || 'overview';
         var legacyChanges = requestedView === 'changes';
-        var legacyCapabilities = requestedView === 'capabilities';
-        var view = legacyCapabilities ? 'binding' : (legacyChanges ? 'overview' : requestedView);
-        if (legacyCapabilities) { params = new URLSearchParams(); }
+        var retiredRecords = requestedView === 'hook-records';
+        var legacyBinding = requestedView === 'capabilities' || requestedView === 'host-setup' || retiredRecords;
+        var projectId = retiredRecords ? safeValue(params, 'project', 160) : '';
+        var view = legacyBinding ? 'binding' : (legacyChanges ? 'overview' : requestedView);
+        if (legacyBinding) {
+            params = new URLSearchParams();
+            if (projectId) { params.set('project', projectId); }
+        }
         if (VIEWS.indexOf(view) === -1) {
             view = 'overview';
         }
         return {
             view: view,
             legacyChanges: legacyChanges,
-            legacyCapabilities: legacyCapabilities,
+            legacyBinding: legacyBinding,
             entityType: safeValue(params, 'type', 32),
             entityId: safeValue(params, 'id', 180),
             documentId: safeValue(params, 'doc', 512),

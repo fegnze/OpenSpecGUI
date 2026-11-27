@@ -11,6 +11,7 @@ const serviceEvents = {
 };
 const receiptName = /^\d{13}-[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}\.json$/;
 const versionPattern = /^\d+\.\d+\.\d+(?:[-+][\w.+-]+)?$/;
+const sha256 = /^[0-9a-f]{64}$/;
 const summaries = new Map();
 
 function validProject(project) {
@@ -32,10 +33,15 @@ function parseReceipt(bytes, timestamp, project, host) {
     const outcomes = data.event === events[0] ? ['context', 'error', 'skipped'] : ['pass', 'deny', 'error', 'timeout', 'skipped'];
     if (!outcomes.includes(data.decision) || !data.bindings.every(binding =>
         typeof binding?.id === 'string' && /^[a-z0-9][a-z0-9-]{0,62}$/.test(binding.id) && validVersion(binding.version))) { return; }
+    const evidence = data.nativeVerification;
+    const nativeVerification = data.event === events[1] && ['pass', 'deny'].includes(data.decision) &&
+        evidence?.id === 'portable-paths' && sha256.test(evidence.revision || '') &&
+        validVersion(evidence.hostVersion) && sha256.test(evidence.sessionDigest || '') ? evidence : null;
     return {
         event: data.event, checkVersion: data.checkVersion,
         bindings: data.bindings.map(({ id, version }) => ({ id, version })),
-        summary: { timestamp: data.timestamp, decision: data.decision, reason: data.reason }
+        summary: { timestamp: data.timestamp, decision: data.decision, reason: data.reason },
+        nativeVerification
     };
 }
 
@@ -52,6 +58,7 @@ async function readSummary(file, timestamp, project, host) {
         const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
         if (bytesRead !== info.size) { return; }
         const value = parseReceipt(buffer.toString('utf8', 0, bytesRead), timestamp, project, host);
+        if (value && ((info.mode & 0o7777) !== 0o600 || info.uid !== process.getuid())) { value.nativeVerification = null; }
         // 保存轻量摘要。下次同名文件被替换、编辑或项目根目录变化时重新核对。
         summaries.set(file, { signature, value });
         if (summaries.size > 768) { summaries.delete(summaries.keys().next().value); }
@@ -104,55 +111,24 @@ async function readHostVerification({ userDataPath, project, sinceByHost = {} })
     return result;
 }
 
-function validCursor(cursor, host) {
-    if (typeof cursor !== 'string') { return false; }
-    const [stem, scope, ...extra] = cursor.split('.');
-    return !extra.length && receiptName.test(stem + '.json') && Object.hasOwn(serviceEvents, scope) &&
-        (host === 'all' || host === scope);
+/** 当前路径规范安装所对应的原生文件检查回执。 */
+async function readInstalledVerification({ userDataPath, record, hostVersion }) {
+    if (record?.id !== 'portable-paths' || !Object.hasOwn(serviceEvents, record.host) ||
+        !validVersion(hostVersion) || hostVersion !== record.hostVersion || record.removed ||
+        !sha256.test(record.revision || '') || !validVersion(record.version)) { return null; }
+    const project = { id: record.projectId, rootPath: record.root };
+    if (!validProject(project)) { return null; }
+    try {
+        const base = await fs.realpath(userDataPath);
+        const dir = path.join(base, 'host-integration', 'receipts', project.id, record.host);
+        for (const name of await receiptNames(dir)) {
+            const receipt = await readSummary(path.join(dir, name), Number(name.slice(0, 13)), project, record.host);
+            const evidence = receipt?.nativeVerification;
+            if (receipt?.checkVersion === '1.0.0' && evidence?.revision === record.revision && evidence.hostVersion === hostVersion &&
+                receipt.bindings.some(item => item.id === record.id && item.version === record.version)) { return receipt.summary; }
+        }
+    } catch { /* 无法读取回执时保留待验证状态。 */ }
+    return null;
 }
 
-/** 按项目合并各宿主保留的历史。分页游标仅参与排序，文件路径来自目录枚举。 */
-async function readHookRecords({ userDataPath, project, host = 'all', cursor }) {
-    if (!validProject(project) || typeof host !== 'string' || host !== 'all' && !Object.hasOwn(serviceEvents, host) ||
-        cursor != null && !validCursor(cursor, host)) { throw new Error('项目回执查询参数无效。'); }
-    const hosts = host === 'all' ? Object.keys(serviceEvents) : [host];
-    const result = { projectId: project.id, rows: [], nextCursor: null, unavailableHosts: [] };
-    let base;
-    try { base = await fs.realpath(userDataPath); }
-    catch (error) {
-        if (error.code !== 'ENOENT') { result.unavailableHosts = hosts; }
-        return result;
-    }
-    const unavailable = new Set();
-    const groups = await Promise.all(hosts.map(async scope => {
-        const dir = path.join(base, 'host-integration', 'receipts', project.id, scope);
-        try {
-            return (await receiptNames(dir)).map(name => ({
-                id: name.slice(0, -5) + '.' + scope, host: scope, name, file: path.join(dir, name)
-            }));
-        } catch (error) {
-            if (!['ENOENT', 'ELOOP'].includes(error.code)) { unavailable.add(scope); }
-            return [];
-        }
-    }));
-    // 毫秒 + UUID + 宿主构成稳定总序。翻页期间即使锚点被轮转，仍可从它原先的位置继续。
-    const candidates = groups.flat().filter(item => !cursor || item.id < cursor)
-        .sort((left, right) => left.id < right.id ? 1 : -1);
-    for (const item of candidates) {
-        if (result.rows.length === 20) {
-            result.nextCursor = result.rows.at(-1).id;
-            break;
-        }
-        let record;
-        try { record = await readSummary(item.file, Number(item.name.slice(0, 13)), project, item.host); }
-        catch { unavailable.add(item.host); continue; }
-        if (record) {
-            result.rows.push({ id: item.id, host: item.host, event: record.event, ...record.summary,
-                checkVersion: record.checkVersion, bindings: record.bindings });
-        }
-    }
-    result.unavailableHosts = hosts.filter(scope => unavailable.has(scope));
-    return result;
-}
-
-module.exports = { readHostVerification, readHookRecords };
+module.exports = { readHostVerification, readInstalledVerification };

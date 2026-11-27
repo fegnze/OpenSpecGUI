@@ -16,6 +16,7 @@ function addCommand(commands, value) {
 
 function resolveCommands(projectRoot, options) {
     var settings = options || {};
+    if (settings.fixedCommand) { return [settings.fixedCommand]; }
     var commands = [];
     var localCommand = path.join(projectRoot, 'node_modules', '.bin', process.platform === 'win32' ? 'openspec.cmd' : 'openspec');
 

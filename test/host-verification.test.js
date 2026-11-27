@@ -6,7 +6,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const os = require('node:os');
 const { randomUUID } = require('node:crypto');
-const { readHostVerification, readHookRecords } = require('../src/main/host-verification');
+const { readHostVerification } = require('../src/main/host-verification');
 
 async function fixture(t) {
     const userDataPath = await fs.mkdtemp(path.join(os.tmpdir(), 'host-verification-'));
@@ -96,80 +96,8 @@ test('目录或回执替换后丢弃旧缓存，忽略软链接指向的回执',
         { codex: {}, claude: {}, dsh: {} });
 });
 
-test('档案按名称时间、UUID 和宿主稳定排序；每页仅读入 20 份回执且锚点滚动后可继续', async t => {
-    const f = await fixture(t);
-    const sameTime = 10;
-    const codex = await f.write('codex', 'SessionStart', sameTime);
-    const claude = await f.write('claude', 'PreToolUse', sameTime);
-    await fs.rename(claude, path.join(path.dirname(claude), path.basename(codex)));
-    for (let i = 11; i < 43; i++) { await f.write('dsh', 'tools.guard', i); }
-    const open = fs.open;
-    let opened = 0;
-    t.mock.method(fs, 'open', (...args) => { opened++; return open(...args); });
-    const first = await readHookRecords(f);
-    assert.equal(opened, 20);
-    assert.equal(first.rows.length, 20);
-    assert.equal(first.nextCursor, first.rows.at(-1).id);
-    const last = first.rows.at(-1);
-    await fs.unlink(path.join(f.dir, last.host, last.id.split('.')[0] + '.json'));
-    await f.write('dsh', 'tools.guard', 101);
-    const next = await readHookRecords({ ...f, cursor: first.nextCursor });
-    assert.equal(next.rows.length, 14);
-    assert.deepEqual(next.rows.slice(-2).map(row => row.host), ['codex', 'claude']);
-    assert.equal(new Set([...first.rows, ...next.rows].map(row => row.id)).size, 34);
-    assert.ok(next.rows.every(row => row.id < first.nextCursor));
-    assert.equal(next.nextCursor, null);
-});
-
-test('历史保留原检查版本与绑定，裁剪额外字段，只显示匹配项目和指定宿主', async t => {
-    const f = await fixture(t);
-    await f.write('dsh', 'tools.guard', 10, {
-        checkVersion: '0.9.0', bindings: [{ id: 'portable-paths', version: '1.0.0', privateValue: 'extra-binding' }],
-        reason: '已执行检查', decision: 'pass', extra: 'extra-field'
-    });
-    await f.write('dsh', 'tools.guard', 11, { root: '/wrong-tree' });
-    await f.write('dsh', 'tools.guard', 12, { projectId: 'other-checkout' });
-    await f.write('dsh', 'tools.guard', 13, { bindings: [{ id: 'invalid/id', version: '1.0.0' }] });
-    await f.write('claude', 'SessionStart', 14);
-    const { rows, unavailableHosts } = await readHookRecords({ ...f, host: 'dsh' });
-    assert.equal(rows.length, 1);
-    assert.deepEqual(unavailableHosts, []);
-    const { id, ...summary } = rows[0];
-    assert.equal(id.endsWith('.dsh'), true);
-    assert.deepEqual(summary, { host: 'dsh', event: 'tools.guard', timestamp: new Date(f.baseTime + 10).toISOString(),
-        decision: 'pass', reason: '已执行检查', checkVersion: '0.9.0', bindings: [{ id: 'portable-paths', version: '1.0.0' }] });
-    assert.deepEqual((await f.read()).dsh, {});
-    await assert.rejects(readHookRecords({ ...f, host: '../claude' }), /参数无效/);
-    await assert.rejects(readHookRecords({ ...f, host: 'claude', cursor: id }), /参数无效/);
-    await assert.rejects(readHookRecords({ ...f, cursor: '../unsafe' }), /参数无效/);
-    await assert.rejects(readHookRecords({ ...f, project: { ...f.project, id: '../wrong' } }), /参数无效/);
-});
-
-test('列表跳过损坏或链接回执，保留可读宿主记录并指出权限故障的宿主', async t => {
-    const f = await fixture(t);
-    const bad = await f.write('dsh', 'tools.guard', 11);
-    await fs.writeFile(bad, '{');
-    const link = await f.write('dsh', 'tools.guard', 12);
-    await fs.unlink(link);
-    await fs.symlink(bad, link);
-    const blocked = await f.write('dsh', 'system-prompt/assemble', 13);
-    await f.write('claude', 'PreToolUse', 14);
-    const open = fs.open;
-    const actual = await fs.realpath(blocked);
-    t.mock.method(fs, 'open', (...args) => {
-        if (args[0] === actual) { throw Object.assign(new Error('权限故障'), { code: 'EACCES' }); }
-        return open(...args);
-    });
-    const result = await readHookRecords(f);
-    assert.deepEqual(result.rows.map(row => row.host), ['claude']);
-    assert.deepEqual(result.unavailableHosts, ['dsh']);
-    assert.equal(result.nextCursor, null);
-});
-
-test('工具检查明确超时可见于项目历史及最近触发摘要', async t => {
+test('工具检查明确超时可见于最近触发摘要', async t => {
     const f = await fixture(t);
     await f.write('claude', 'PreToolUse', 1, { decision: 'timeout', reason: '路径检查超时' });
-    const history = await readHookRecords(f);
-    assert.equal(history.rows[0].decision, 'timeout');
     assert.equal((await f.read()).claude.PreToolUse.decision, 'timeout');
 });

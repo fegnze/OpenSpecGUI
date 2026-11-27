@@ -116,7 +116,7 @@ function lookup(document, entry, targetPath) {
             YAML.visit(node, (_, value) => { if (value?.tag || value?.anchor || YAML.isAlias(value)) { tagged = true; } });
             if (tagged || step.tag || inserts.tag || step.items.length !== 1 || match ||
                 !isDeepStrictEqual(node.toJS(document, { maxAliasCount: 0 }), entry)) { return { status: 'conflict' }; }
-            match = { name: node.get('name', true), seq: inserts.items.length === 1 ? root : inserts,
+            match = { node, name: node.get('name', true), seq: inserts.items.length === 1 ? root : inserts,
                 index: inserts.items.length === 1 ? index : inserts.items.indexOf(node) };
         }
     }
@@ -127,6 +127,46 @@ async function inspectDshPatch(targetPath, entry) {
     checkEntry(entry, entry?.config?.runnerPath);
     const { document } = await snapshot(targetPath);
     return lookup(document, entry, targetPath).status;
+}
+
+/** 同一插件 ID 在旧版 App 路径与独立安装之间切换，保留用户补丁中其他条目。 */
+async function planDshPatch({ targetPath, entry, previous, legacyEntry, remove = false }) {
+    checkEntry(entry, entry?.config?.runnerPath);
+    const before = await snapshot(targetPath);
+    const independent = lookup(before.document, entry, targetPath);
+    const oldEntry = previous?.entry || legacyEntry;
+    const old = oldEntry && lookup(before.document, oldEntry, targetPath);
+    const originalEntry = previous?.originalEntry ?? (old?.status === 'present' && independent.status !== 'present' ? oldEntry : null);
+    const createdFile = previous?.createdFile ?? (before.signature === null);
+    const registration = { file: targetPath, entry, originalEntry, createdFile };
+    if (independent.status === 'conflict' && old?.status !== 'present') { throw conflict(); }
+    if (remove && independent.status !== 'present') { return { edits: [], registration: null }; }
+    if (!remove && independent.status === 'present') { return { edits: [], registration }; }
+    let after;
+    if (remove && !originalEntry) {
+        after = omitItem(before, independent);
+        if (createdFile && !after.trim()) { after = null; }
+        else if (!YAML.isSeq(parse(after).contents)) { after += (after.endsWith('\n') ? '' : '\n') + '[]\n'; }
+    } else if (old?.status === 'present' || remove) {
+        const found = remove ? independent : old;
+        const replacement = remove ? originalEntry : entry;
+        checkEntry(replacement, replacement.config.runnerPath);
+        const runner = found.node.get('config', true).get('runnerPath', true);
+        after = before.text;
+        // 从右向左应用偏移，保留字段周边注释和用户格式。
+        const fields = [[found.name.range, replacement.name], [runner.range, replacement.config.runnerPath]]
+            .sort((a, b) => b[0][0] - a[0][0]);
+        for (const [[start, end], value] of fields) {
+            after = after.slice(0, start) + JSON.stringify(value) + after.slice(end);
+        }
+        if (lookup(parse(after), replacement, targetPath).status !== 'present') { throw conflict(); }
+    } else {
+        const { at, insert } = addition(before, entry);
+        after = before.text.slice(0, at) + insert + before.text.slice(at);
+        if (lookup(parse(after), entry, targetPath).status !== 'present') { throw invalid(); }
+    }
+    return { edits: [{ path: targetPath, before: before.signature === null ? null : before.text,
+        after, mode: before.mode }], registration: remove ? null : registration };
 }
 
 function addition(file, entry) {
@@ -378,4 +418,4 @@ class DshRegistration {
     remove(options) { return withProfileLock(options.targetPath, () => this.change(options, 'remove')); }
 }
 
-module.exports = { DshRegistration, inspectDshPatch };
+module.exports = { DshRegistration, inspectDshPatch, planDshPatch, withDshProfileLock: withProfileLock };

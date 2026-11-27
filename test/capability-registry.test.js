@@ -7,6 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const exec = require('node:util').promisify(require('node:child_process').execFile);
 const { CapabilityRegistry } = require('../src/main/capability-registry');
+const { readSource } = require('../src/main/capability-source');
 
 async function setup(t) {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'workbench-capabilities-'));
@@ -50,34 +51,39 @@ test('内置能力均可读取，Skill 从同目录取得完整的实际脚本�
     const { items } = await registry.list({ host: 'codex' });
     const byId = new Map(items.map(item => [item.id, item]));
     assert.equal(items.length, byId.size);
-    for (const id of ['feishu-defect-agent', 'git-commit', 'cv-test1', 'feishu', 'google-drive']) {
+    for (const id of ['feishu-defect-agent', 'cv-test1', 'feishu', 'google-drive']) {
         assert.ok(byId.has(id), id);
     }
+    assert.equal(byId.has('git-commit'), false);
     assert.ok(items.some(item => item.kind === 'rule'));
     for (const item of items) {
         assert.equal(item.effectiveVersion, null);
-        const contents = await registry.snapshot(item, item.versions[0]);
+        const version = item.versions[0];
+        const contents = await readSource(item.kind, path.join(registry.catalogRoot, version.source), true, version.guide);
+        if (version.digest) { assert.equal(contents.digest, version.digest, item.id + '@' + version.version); }
         const files = contents.files.map(f => f.path);
         assert.ok(files.length > 0, item.id);
         assert.ok(!files.some(f => f.endsWith('.local.json') || path.basename(f) === '.env'), item.id);
+        if (version.guide) {
+            assert.ok(files.includes(version.guide));
+            assert.match(version.guideContent, /哪些任务必须走 OPSX/);
+        }
         if (item.id === 'feishu-defect-agent') {
-            for (const required of ['scripts/defects.mjs', 'scripts/lib/meegle.mjs', 'assets/binding.example.json', 'references/operations.md', 'LICENSE']) {
+            for (const required of ['scripts/defects.mjs', 'scripts/lib/meegle.mjs', 'references/binding.md', 'references/hosts.md', 'references/operations.md', 'LICENSE']) {
                 assert.ok(files.includes(required), required);
             }
-        } else if (item.id === 'git-commit') {
-            for (const required of ['scripts/git_commit_helper.js', 'references/sync-recovery.md']) { assert.ok(files.includes(required), required); }
-            await assert.rejects(registry.preview({ operation: 'bind', id: item.id, host: 'codex', scope: 'global', version: item.latest }), /项目|WorldTourCasino/);
+            assert.ok(!files.includes('assets/binding.example.json'));
         } else if (item.provider) {
             const descriptor = JSON.parse(Buffer.from(contents.files[0].data, 'base64').toString());
             assert.equal(descriptor.provider, item.id);
             if (item.kind === 'mcp') { assert.equal(item.endpoint, require('../src/main/cv-mcp-connection').ENDPOINT); }
             if (item.id === 'feishu') { assert.equal(descriptor.access, 'read-write'); }
-            if (item.id === 'google-drive') { assert.equal(descriptor.access, 'read-only'); }
+            if (item.id === 'google-drive') { assert.equal(descriptor.access, 'read-write'); }
         }
     }
 });
 
-test('新版飞书目录保留旧只读绑定与快照，成员可确认升级读写版本', async t => {
+test('整包更新自动启用已有项目的当前飞书实现并保留旧快照', async t => {
     const { registry, dir, state } = await setup(t);
     state.project = { id: 'project', rootPath: dir };
     const context = { projectId: 'project', host: 'codex', scope: 'project', operation: 'bind', id: 'feishu' };
@@ -90,17 +96,99 @@ test('新版飞书目录保留旧只读绑定与快照，成员可确认升级�
     const oldRegistry = new CapabilityRegistry({ userDataPath: path.join(dir, 'user-data'), getActive: () => state.project, catalogRoot: oldCatalog });
     await apply(oldRegistry, { ...context, version: oldVersion });
 
+    const old = await selectItem(oldRegistry, 'feishu', context.host, context.projectId);
+    await registry.upgradeBundledBindings();
     const upgraded = await selectItem(registry, 'feishu', context.host, context.projectId);
-    assert.equal(upgraded.effectiveVersion, oldVersion);
+    assert.equal(upgraded.effectiveVersion, upgraded.latest);
     assert.notEqual(upgraded.latest, oldVersion);
-    const snapshot = await registry.snapshot(upgraded, upgraded.pinnedVersion);
+    const snapshot = await registry.snapshot(upgraded, old.pinnedVersion);
     assert.equal(JSON.parse(Buffer.from(snapshot.files[0].data, 'base64').toString()).access, 'read-only');
-    await apply(registry, { ...context, version: upgraded.latest });
+    await apply(registry, { ...context, version: oldVersion });
     assert.equal((await selectItem(registry, 'feishu', context.host, context.projectId)).effectiveVersion, upgraded.latest);
 });
 
+test('相同协议更新内容，按摘要原子升级所有既有工作树和宿主绑定', async t => {
+    const { dir, state } = await setup(t);
+    const catalogRoot = path.join(dir, 'release');
+    await fs.mkdir(catalogRoot);
+    const rows = ['sample', 'retired', 'new'].map(id => ({ id, name: id, kind: 'rule', source: id + '.md', version: '1.0.0' }));
+    const manifest = path.join(catalogRoot, 'catalog.json');
+    const source = path.join(catalogRoot, 'sample.md');
+    await fs.writeFile(manifest, JSON.stringify(rows.slice(0, 2)));
+    for (const row of rows) { await fs.writeFile(path.join(catalogRoot, row.source), '旧版内容'); }
+    const options = { userDataPath: path.join(dir, 'user-data'), getActive: () => state.project, catalogRoot };
+    const registry = new CapabilityRegistry(options);
+    const scopes = [
+        { projectId: 'first', root: path.join(dir, 'first'), host: 'codex' },
+        { projectId: 'second', root: path.join(dir, 'second'), host: 'dsh' }
+    ];
+    for (const scope of scopes) {
+        state.project = { id: scope.projectId, rootPath: scope.root };
+        for (const id of ['sample', 'retired']) {
+            await apply(registry, { ...scope, id, operation: 'bind', scope: 'project' });
+        }
+    }
+    state.project = null;
+    const old = (await registry.load()).records.find(row => row.id === 'sample').versions[0];
+    const original = await fs.readFile(registry.file);
+    const next = new CapabilityRegistry(options);
+    await fs.writeFile(source, '新版内容');
+    await fs.writeFile(manifest, JSON.stringify([rows[0], rows[2]]));
+    await assert.rejects(next.upgradeBundledBindings(() => { throw new Error('项目设置暂时无法迁移'); }), /无法迁移/);
+    assert.deepEqual(await fs.readFile(registry.file), original);
+    assert.equal(await fs.readFile(old.localEntry, 'utf8'), '旧版内容');
+
+    const prepared = [];
+    await next.upgradeBundledBindings(({ id, root, host, bindingVersion }) => { prepared.push([id, root, host, bindingVersion]); });
+    assert.deepEqual(prepared, scopes.map(scope => ['sample', scope.root, scope.host, '1.0.0']));
+    const updated = await next.load();
+    assert.equal(updated.bindings.length, scopes.length);
+    assert.ok(updated.bindings.every(binding => binding.id === 'sample' && binding.version === '1.0.0'));
+    const current = updated.records.find(row => row.id === 'sample').versions[0];
+    assert.notEqual(current.digest, old.digest);
+    assert.equal(await fs.readFile(current.localEntry, 'utf8'), '新版内容');
+    assert.equal(await fs.readFile(old.localEntry, 'utf8'), '旧版内容');
+    await next.upgradeBundledBindings(() => assert.fail('同一发布内容无需重复迁移'));
+    assert.equal((await next.load()).revision, updated.revision);
+});
+
+test('随包升级飞书缺陷 Skill 时，旧运行的协议仅保留在原宿主和工作树', async t => {
+    const { dir, state, registry } = await setup(t);
+    state.project = { id: 'project', rootPath: dir };
+    const request = { projectId: 'project', host: 'codex', id: 'feishu-defect-agent', operation: 'bind', scope: 'project' };
+    const legacy = '1.3.0';
+    const { planId } = await registry.preview({ ...request, version: legacy }, { historical: true });
+    await registry.apply({ planId, projectId: request.projectId });
+    const old = (await selectItem(registry, request.id, request.host, request.projectId)).pinnedVersion;
+    await apply(registry, { ...request, host: 'claude' });
+    const current = (await selectItem(registry, request.id, 'claude', request.projectId)).pinnedVersion;
+    assert.notEqual(current.version, old.version);
+
+    const prepared = [];
+    await registry.upgradeBundledBindings(binding => prepared.push(binding));
+    assert.deepEqual(prepared.map(({ root, host, bindingVersion }) => [root, host, bindingVersion]), [[dir, 'codex', current.version]]);
+    const after = await registry.load();
+    assert.deepEqual(after.bindings.map(({ host, version, legacyVersions }) => [host, version, legacyVersions]), [
+        ['codex', current.version, [legacy]], ['claude', current.version, undefined]
+    ]);
+    const records = after.records.find(record => record.id === request.id).versions;
+    assert.equal(records.find(record => record.version === legacy).digest, old.digest);
+    assert.ok((await fs.stat(old.localEntry)).isFile());
+});
+
 test('WTC 提交 Skill 按工程标识和检查命令限制范围，允许目录名不同的工作树', async t => {
-    const { registry, state, dir } = await setup(t);
+    const { registry: bundledRegistry, state, dir } = await setup(t);
+    const entry = require('../src/capabilities/catalog.json').find(item => item.id === 'git-commit');
+    const catalogRoot = path.join(dir, 'previous-release');
+    const skillDirectory = path.dirname(entry.source);
+    await fs.mkdir(path.join(catalogRoot, 'skills'), { recursive: true });
+    await fs.cp(path.join(bundledRegistry.catalogRoot, skillDirectory), path.join(catalogRoot, skillDirectory), { recursive: true });
+    await fs.writeFile(path.join(catalogRoot, 'catalog.json'), JSON.stringify([{ ...entry, paused: false }]));
+    const registry = new CapabilityRegistry({ userDataPath: path.join(dir, 'user-data'), getActive: () => state.project, catalogRoot });
+    const contents = await readSource(entry.kind, path.join(catalogRoot, entry.source), true);
+    const files = contents.files.map(file => file.path);
+    for (const required of ['scripts/git_commit_helper.js', 'references/sync-recovery.md']) { assert.ok(files.includes(required), required); }
+    await assert.rejects(registry.preview({ operation: 'bind', id: entry.id, host: 'codex', scope: 'global', version: entry.version }), /项目|WorldTourCasino/);
     const root = path.join(dir, 'WorldTourCasino');
     await fs.mkdir(root);
     state.project = { id: 'current', rootPath: root };
@@ -117,6 +205,8 @@ test('WTC 提交 Skill 按工程标识和检查命令限制范围，允许目录
     await fs.writeFile(path.join(worktree, 'package.json'), JSON.stringify(manifest));
     await apply(registry, binding);
     assert.equal((await selectItem(registry, 'git-commit', 'claude', state.project.id)).effectiveVersion, latest);
+    assert.equal(await selectItem(bundledRegistry, 'git-commit', 'claude', state.project.id), undefined);
+    await assert.rejects(bundledRegistry.preview(binding), /能力未收录/);
 });
 
 test('发布目录在工作树及宿主之间相同，先显式绑定才能使用，成员端拒绝增改来源', async t => {
@@ -151,6 +241,22 @@ test('发布目录在工作树及宿主之间相同，先显式绑定才能使�
     assert.ok(b.items.every(i => i.effectiveVersion === null));
     assert.ok(b.items.find(i => i.id === request.id).name.startsWith('自定义'));
     assert.equal((await open().list({projectId:null,host:'claude'})).items.length, b.items.length);
+});
+
+test('内置能力可在当前工作树接入前配置，配置查询不写登记文件', async t => {
+    const { dir, state, registry } = await setup(t);
+    registry.prepareOnly = true;
+    state.project = { id: 'a', rootPath: path.join(dir, 'a') };
+    const request = { projectId: 'a', host: 'claude' };
+    const version = (await registry.entries()).find(item => item.id === 'feishu-defect-agent').version;
+    assert.deepEqual(await registry.configurationScope(request, 'feishu-defect-agent'), {
+        ...request, root: state.project.rootPath, bindingVersion: version, migratedProject: false, preparedOnly: true
+    });
+    await assert.rejects(fs.access(registry.file), { code: 'ENOENT' });
+    await assert.rejects(registry.requireBinding(request, 'feishu-defect-agent'), /先在当前项目/);
+    await assert.rejects(registry.configurationScope(request, 'other'), /能力未收录/);
+    await assert.rejects(registry.configurationScope({ ...request, projectId: 'b' }, 'feishu-defect-agent'), /当前项目已变化/);
+    await assert.rejects(registry.configurationScope({ ...request, host: 'unknown' }, 'feishu-defect-agent'), /宿主/);
 });
 
 test('schema 1 保留原始备份、别名、固定旧版及快照，旧全局与外部来源不会生效', async t => {
@@ -199,6 +305,27 @@ test('改名与绑定预览共用串行写队列，已更改的显示名不被�
     await assert.rejects(registry.rename({...req,name:' '}),/显示名称无效/);
 });
 
+test('CV MCP 更新旧目录默认名并保留既有绑定和用户别名', async t => {
+    const { dir, state, registry, open } = await setup(t);
+    state.project = { id: 'project', rootPath: dir };
+    const ctx = { projectId: 'project', host: 'claude', id: 'cv-test1' };
+    const find = instance => selectItem(instance, ctx.id, ctx.host, ctx.projectId);
+    const newName = 'CV 测试一服 MCP';
+    assert.equal((await find(registry)).name, newName);
+    await apply(registry, { ...ctx, scope: 'project', operation: 'bind', version: '1.0.0' });
+    const stored = JSON.parse(await fs.readFile(registry.file));
+    const record = stored.records.find(item => item.id === ctx.id);
+    record.name = ctx.id;
+    await fs.writeFile(registry.file, JSON.stringify(stored));
+    assert.equal((await find(open())).name, newName);
+    assert.equal((await find(open())).effectiveVersion, '1.0.0');
+    record.name = '我的测试连接';
+    await fs.writeFile(registry.file, JSON.stringify(stored));
+    assert.equal((await find(open())).name, record.name);
+    await registry.rename({ ...ctx, expectedName: record.name, name: ctx.id });
+    assert.equal((await find(open())).name, ctx.id);
+});
+
 test('独立工具、宿主工具、MCP 工具与依赖使用发布清单，预览后内容变化或依赖冲突均拒绝写入', async t => {
     const { dir } = await setup(t);
     const catalog = path.join(dir, 'release');
@@ -234,6 +361,7 @@ test('独立工具、宿主工具、MCP 工具与依赖使用发布清单，预�
     await assert.rejects(registry.apply({planId:plan.planId,projectId:'aa'}), /重新预览/);
     await fs.writeFile(manifest,JSON.stringify(entries.filter(row => row.id !== 'mtool')));
     const reopened = new CapabilityRegistry(options);
+    await reopened.upgradeBundledBindings();
     assert.ok(!(await reopened.list(request('sample'))).items.some(row => row.id === 'mtool'));
     assert.ok(!(await reopened.load()).bindings.some(row => row.id === 'mtool'));
 });
