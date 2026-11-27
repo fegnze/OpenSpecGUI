@@ -3,7 +3,7 @@
 set -euo pipefail
 
 PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-SOURCE_IMAGE="$PROJECT_ROOT/src/renderer/assets/app-icon-source.jpeg"
+SOURCE_IMAGE="$PROJECT_ROOT/src/renderer/assets/product-mark.png"
 PNG_TARGET="$PROJECT_ROOT/assets/app-icon.png"
 ICNS_TARGET="$PROJECT_ROOT/assets/app-icon.icns"
 ELECTRON_BIN="$PROJECT_ROOT/node_modules/.bin/electron"

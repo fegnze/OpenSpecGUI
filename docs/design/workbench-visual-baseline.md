@@ -7,7 +7,7 @@
 - `DESIGN_VARIANCE: 3`
 - `MOTION_INTENSITY: 2`
 - `VISUAL_DENSITY: 7`
-- 页面定位：安静的本地执行工作台，而不是营销页、监控大屏或卡片式仪表盘
+- 界面以紧凑、克制的布局组织 Agent 环境与工具配置、宿主接入和 OpenSpec 项目状态。
 - 运行时：原生 HTML、CSS custom properties、现有 Lucide 资源，不引入前端框架、组件库或动画库
 
 ## Token 基线
