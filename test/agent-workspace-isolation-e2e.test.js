@@ -42,14 +42,10 @@ test('能力绑定保留输入，独立于 OpenSpec 的延迟错误、刷新和�
         await page.locator('.sidebar [data-route="binding"]').click();
         var skill = page.locator('[data-capability-id="feishu-defect-agent"]');
         await skill.locator('.cap-item-link').click();
-        await page.getByRole('button', { name: '项目绑定', exact: true }).click();
-        await page.getByRole('button', { name: '预览绑定', exact: true }).click();
-        await page.getByRole('button', { name: '确认应用', exact: true }).click();
-        await page.locator('.cap-panel').waitFor({ state: 'hidden' });
-        await skill.locator('.cap-item-link').click();
-        await page.getByRole('button', { name: '项目设置', exact: true }).click();
-        var projectKey = page.getByLabel('飞书项目键', { exact: true });
-        await projectKey.fill('unsaved-project-key');
+        var panel = page.locator('.cap-panel');
+        var projectLink = panel.getByLabel('飞书项目链接', { exact: true });
+        var draftLink = 'https://project.feishu.cn/fixture-space/overview';
+        await projectLink.fill(draftLink);
         await app.evaluate(function () {
             var state = globalThis.isolationFixture;
             state.mode = 'fail';
@@ -61,11 +57,23 @@ test('能力绑定保留输入，独立于 OpenSpec 的延迟错误、刷新和�
                 return new Promise(function (resolve) { requestAnimationFrame(function () { requestAnimationFrame(resolve); }); });
             });
         });
-        assert.equal(await projectKey.inputValue(), 'unsaved-project-key');
+        assert.equal(await projectLink.inputValue(), draftLink);
         assert.equal(await page.locator('.error-state').count(), 0);
+        var defectSettings = await page.evaluate(async function () {
+            var bridge = window.openSpecGUI;
+            var list = await bridge.projects.list();
+            return bridge.capabilities.defectConfig({ projectId: list.activeProjectId, host: 'codex', action: 'read-settings' });
+        });
+        assert.equal(Object.hasOwn(defectSettings, 'path'), false);
+        assert.deepEqual(Object.keys(defectSettings.values).sort(), ['host', 'projectKey', 'projectSpace', 'workItemType']);
+        await assert.rejects(page.evaluate(async function () {
+            var bridge = window.openSpecGUI;
+            var list = await bridge.projects.list();
+            return bridge.capabilities.defectConfig({ projectId: list.activeProjectId, host: 'codex', action: 'template' });
+        }), /未知的飞书缺陷项目设置操作/);
 
         await page.locator('#refresh-button').click();
-        await skill.locator('.cap-item-link').waitFor();
+        assert.equal(await projectLink.inputValue(), draftLink);
         var refreshCount = await app.evaluate(function () { return globalThis.isolationFixture.refreshes; });
         assert.equal(refreshCount, 1, '能力页刷新不能触发第二次 OpenSpec 刷新');
 

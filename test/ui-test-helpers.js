@@ -22,6 +22,7 @@ async function launchWorkbench(fixture, options) {
         OPENSPEC_GUI_USER_DATA: userData,
         OPENSPEC_GUI_CLI: settings.cli || (settings.discoverCLI ? '' : unsupportedCli),
         OPENSPEC_GUI_TEST_NOW: fixture.fixedNow,
+        OPENSPEC_GUI_TEST_BACKGROUND: process.env.OPENSPEC_GUI_TEST_VISIBLE === '1' ? '0' : '1',
         PATH: settings.path || '/usr/bin:/bin',
         HOME: fixture.root,
         NVM_DIR: settings.nvmDirectory || path.join(fixture.root, '.nvm'),
@@ -39,12 +40,27 @@ async function launchWorkbench(fixture, options) {
         args: applicationArguments,
         env: environment
     });
-    var page = await electronApp.firstWindow();
-    await page.evaluate(function (theme) {
-        localStorage.setItem('openspec-workbench-theme', theme);
-    }, settings.theme || 'light');
-    await page.reload();
-    await page.waitForSelector('.onboarding-state');
+    var page;
+    try {
+        await electronApp.evaluate(function (electron) {
+            // 复制交互使用本进程的值，避免覆盖开发者当前的系统剪贴板。
+            var text = '';
+            electron.clipboard.writeText = function (value) { text = value; };
+            electron.clipboard.readText = function () { return text; };
+        });
+        page = await electronApp.firstWindow();
+        await page.evaluate(function (theme) {
+            localStorage.setItem('openspec-workbench-theme', theme);
+        }, settings.theme || 'light');
+        await page.reload();
+        await page.waitForSelector('.onboarding-state');
+        if (environment.OPENSPEC_GUI_TEST_BACKGROUND === '1') {
+            await assertBackgroundState(electronApp);
+        }
+    } catch (error) {
+        await electronApp.close().catch(function () {});
+        throw error;
+    }
     return {
         electronApp: electronApp,
         page: page,
@@ -52,6 +68,18 @@ async function launchWorkbench(fixture, options) {
         applicationArguments: applicationArguments,
         environment: environment
     };
+}
+
+async function assertBackgroundState(electronApp) {
+    var state = await electronApp.evaluate(function (electron) {
+        return {
+            foregroundWindow: electron.BrowserWindow.getAllWindows().some(function (window) {
+                return window.isVisible() || window.isFocused();
+            }),
+            dockVisible: electron.app.dock?.isVisible() || false
+        };
+    });
+    assert.deepEqual(state, { foregroundWindow: false, dockVisible: false });
 }
 
 async function addFixtureProjects(page, fixture) {
@@ -178,6 +206,7 @@ async function assertNoControlOverlap(page, context) {
 
 module.exports = {
     addFixtureProjects: addFixtureProjects,
+    assertBackgroundState: assertBackgroundState,
     assertNoPageOverflow: assertNoPageOverflow,
     assertNoControlOverlap: assertNoControlOverlap,
     assertNoSeriousA11yViolations: assertNoSeriousA11yViolations,

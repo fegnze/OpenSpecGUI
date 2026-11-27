@@ -4,56 +4,217 @@
     "kind": "skill",
     "name": "飞书缺陷 Agent",
     "description": "从飞书项目获取缺陷，按本轮选择排查或修复并逐条回写结果。",
-    "version": "1.2.0",
-    "source": "skills/feishu-defect-agent/SKILL.md",
-    "origin": "fegnze/my-space@bb39a55 · skills/feishu-defect-agent",
-    "scopeHint": "按办理缺陷的工作树绑定，需 Node.js 22+、Meegle CLI 和飞书消息应用权限。"
+    "version": "1.6.13",
+    "versions": [
+      {
+        "version": "1.6.13",
+        "source": "skills/feishu-defect-agent-1.6.13/SKILL.md",
+        "origin": "Agent Workbench",
+        "digest": "669dd5851775ad275dc70ef3a82f5addd5ccccee20b9af9d7e954ac525959dc6"
+      },
+      {
+        "version": "1.6.12",
+        "source": "skills/feishu-defect-agent-1.6.12/SKILL.md",
+        "origin": "Agent Workbench",
+        "digest": "853e201c19bfbeee4abceaf95b5adab7a05cade52625c0ff19899e5509625ab2"
+      },
+      {
+        "version": "1.6.11",
+        "source": "skills/feishu-defect-agent-1.6.11/SKILL.md",
+        "origin": "Agent Workbench",
+        "digest": "ddf71636ff4d32312b6f39e9018f901f599947c4b7d3754cd7718d424dd56270"
+      },
+      {
+        "version": "1.6.10",
+        "source": "skills/feishu-defect-agent-1.6.10/SKILL.md",
+        "origin": "Agent Workbench",
+        "digest": "6c7e3229609ab403708049b5644d524cde60865a987ab3723a78779adbc228b9"
+      },
+      {
+        "version": "1.6.9",
+        "source": "skills/feishu-defect-agent-1.6.9/SKILL.md",
+        "origin": "Agent Workbench",
+        "digest": "6b5381340f9a01db25cd38e9ecad06bfb0a55b9d687b0963df656563976712cc"
+      },
+      {
+        "version": "1.6.8",
+        "source": "skills/feishu-defect-agent-1.6.8/SKILL.md",
+        "origin": "Agent Workbench",
+        "digest": "9f1a207c3de14b41384042bd5a211d46e5a8dba3b1059b9d712ee51308cae99a"
+      },
+      {
+        "version": "1.6.7",
+        "source": "skills/feishu-defect-agent-1.6.7/SKILL.md",
+        "origin": "Agent Workbench",
+        "digest": "9b3b52a95cebf48bbde16bd29bacf34e541259c19deda898726b095f26457cb7"
+      },
+      {
+        "version": "1.6.6",
+        "source": "skills/feishu-defect-agent-1.6.6/SKILL.md",
+        "origin": "Agent Workbench",
+        "digest": "3bd6c9d5d95da39be62dae150538a78ee6ef3e8650a61992df06b806ea146535"
+      },
+      {
+        "version": "1.6.5",
+        "source": "skills/feishu-defect-agent-1.6.5/SKILL.md",
+        "origin": "Agent Workbench",
+        "digest": "daa7491f40608fae698188c8821e294dcae3b169442507aa75a6e05651134d51"
+      },
+      {
+        "version": "1.6.4",
+        "source": "skills/feishu-defect-agent-1.6.4/SKILL.md",
+        "origin": "Agent Workbench",
+        "digest": "ec5789077b0f186d8aee82cdcf9bf10c09a17f3d9cdb46f12d9645e975cb8ba8"
+      },
+      {
+        "version": "1.6.3",
+        "source": "skills/feishu-defect-agent-1.6.3/SKILL.md",
+        "origin": "Agent Workbench",
+        "digest": "0fcdab64bbd73fa835851bbc5f1dafeb945e6fc3bc36cd6d7b50dbbdb570aaae"
+      },
+      {
+        "version": "1.6.2",
+        "source": "skills/feishu-defect-agent-1.6.2/SKILL.md",
+        "origin": "Agent Workbench",
+        "digest": "02978822efed2bbe118eaa4059a88dc0cab1b2d2db0473cdaf9ffe9c9a47b291"
+      },
+      {
+        "version": "1.6.1",
+        "source": "skills/feishu-defect-agent-1.6.1/SKILL.md",
+        "origin": "Agent Workbench",
+        "digest": "a26d1be063e790610fd6990ac19db51b7737e67b21718e027140dd8d6f9b252f"
+      },
+      {
+        "version": "1.6.0",
+        "source": "skills/feishu-defect-agent-1.6.0/SKILL.md",
+        "origin": "Agent Workbench · fegnze/my-space@4c6d4f2",
+        "digest": "d6d556a68e12d1ed68a7bb44cace34617dc11ff922a0adb4222f99229b815f6d"
+      },
+      {
+        "version": "1.5.1",
+        "source": "skills/feishu-defect-agent-1.5.0/SKILL.md",
+        "origin": "Agent Workbench",
+        "digest": "0a432631c1550a55add86eac5600006815277ad437837082352c1e36dec2ae0a"
+      },
+      {
+        "version": "1.5.0",
+        "source": "skills/feishu-defect-agent-1.5.0/SKILL.md",
+        "origin": "Agent Workbench",
+        "digest": "0a432631c1550a55add86eac5600006815277ad437837082352c1e36dec2ae0a"
+      },
+      {
+        "version": "1.4.0",
+        "source": "skills/feishu-defect-agent-1.4.0/SKILL.md",
+        "origin": "Agent Workbench",
+        "digest": "48a4025035568cc098355dfa0733ddcc6756d196aec5282e9c2d15367f80b959"
+      },
+      {
+        "version": "1.3.0",
+        "source": "skills/feishu-defect-agent-1.3.0/SKILL.md",
+        "origin": "fegnze/my-space@bb39a55 · skills/feishu-defect-agent",
+        "digest": "4a8256317fd57c7475dc11155f5f66cc6ef97ef1808e7f1e590233bed559834b"
+      },
+      {
+        "version": "1.2.0",
+        "source": "skills/feishu-defect-agent/SKILL.md",
+        "origin": "fegnze/my-space@bb39a55 · skills/feishu-defect-agent",
+        "digest": "ceb42cbe50eb8f9b4a6154b489a4c1a4cdb606791756ddc299d42a0d0970d5ba"
+      }
+    ],
+    "source": "skills/feishu-defect-agent-1.6.13/SKILL.md",
+    "origin": "Agent Workbench",
+    "scopeHint": "在工作台配置飞书项目和授权。在 Agent 内选择本轮缺陷与工作分支。"
   },
   {
     "id": "git-commit",
     "kind": "skill",
+    "paused": true,
     "name": "WTC 提交与推送",
     "description": "检查已收口的改动，按 WTC 路径和提交规则暂存、提交并推送。",
     "version": "1.0.0",
     "source": "skills/git-commit/SKILL.md",
     "origin": "LuckyZen/WorldTourCasino@cdc79728e92 · .claude/skills/git-commit",
-    "scopeHint": "仅限 WorldTourCasino 仓库及其工作树。"
+    "scopeHint": "仅限 WorldTourCasino 仓库及其工作树。",
+    "digest": "e10f1ca390e981599b2ae1d24457cc9d1b37c425ace7a177846c5ba671ac8f0f"
   },
   {
     "id": "cv-test1",
     "kind": "mcp",
-    "name": "cv-test1",
+    "name": "CV 测试一服 MCP",
     "description": "通过 Streamable HTTP 访问 CV 测试服的 MCP 服务。",
     "version": "1.0.0",
     "source": "mcp/cv-test1.json",
     "origin": "团队 CV 测试环境",
-    "scopeHint": "按需绑定到使用 CV 测试服务的项目，使用个人获发的 Bearer token。",
-    "provider": "cv-test1"
+    "scopeHint": "在当前工作树验证一次访问令牌，再接入所需宿主。",
+    "provider": "cv-test1",
+    "digest": "a6d9ed3e49ae3d1a31517478e34496c679fa60002f6c544a8fef4a55618b291e"
   },
   {
     "id": "feishu",
     "kind": "tool",
     "name": "飞书文档连接认证",
-    "description": "读取飞书文档和知识库中的新版文档，按本人权限添加全文评论或文末批注。",
-    "version": "3.0.0",
+    "description": "读取飞书文档、添加评论，并在项目绑定的飞书 Wiki 根节点下浏览子节点和创建文档。",
+    "version": "3.2.0",
     "versions": [
-      { "version": "3.0.0", "source": "tools/feishu-documents.json", "origin": "飞书开放平台" },
-      { "version": "2.0.0", "source": "tools/feishu.json", "origin": "飞书开放平台" }
+      {
+        "version": "3.2.0",
+        "source": "tools/feishu-documents-wiki.json",
+        "origin": "飞书开放平台",
+        "digest": "1640619466809e378305d149f2b41a9622c2e569feb11e54cec9ab973754fd47"
+      },
+      {
+        "version": "3.1.0",
+        "source": "tools/feishu-documents.json",
+        "origin": "飞书开放平台",
+        "digest": "45db2326e373d86e75b335fd62231e19e3fb9352a1e7585427d972b926f32f96"
+      },
+      {
+        "version": "3.0.0",
+        "source": "tools/feishu-documents.json",
+        "origin": "飞书开放平台",
+        "digest": "45db2326e373d86e75b335fd62231e19e3fb9352a1e7585427d972b926f32f96"
+      },
+      {
+        "version": "2.0.0",
+        "source": "tools/feishu.json",
+        "origin": "飞书开放平台",
+        "digest": "18a3e587ebac89059b345b0fc6bd55d03142abed3e69d2253ae2eac695d9d2b8"
+      }
     ],
-    "source": "tools/feishu-documents.json",
+    "source": "tools/feishu-documents-wiki.json",
     "origin": "飞书开放平台 · 自建应用 OAuth",
-    "scopeHint": "3.0 授权涵盖文档读写、知识库节点读取与评论创建，文末批注定位到最后一个内容块。",
+    "scopeHint": "飞书 Wiki 使用项目绑定的根节点及本人授权。文末批注定位到最后一个有内容的块。",
     "provider": "feishu"
   },
   {
     "id": "google-drive",
     "kind": "tool",
     "name": "Google Drive 连接认证",
-    "description": "按名称或文件夹查找 Google Drive 文件，查看单个文件的元数据。",
-    "version": "1.0.0",
-    "source": "tools/google-drive.json",
+    "description": "读写 Google Docs 正文，管理 Google Drive 文件和目录，上传、下载或导出文件。",
+    "version": "2.0.1",
+    "versions": [
+      {
+        "version": "2.0.1",
+        "source": "tools/google-drive-content.json",
+        "origin": "Google Drive · Desktop OAuth",
+        "digest": "acb3ef45d2a6f484267ceb2ba48e3159483c1707b2e91a10c74fe288f4a3b033"
+      },
+      {
+        "version": "2.0.0",
+        "source": "tools/google-drive-content.json",
+        "origin": "Google Drive · Desktop OAuth",
+        "digest": "acb3ef45d2a6f484267ceb2ba48e3159483c1707b2e91a10c74fe288f4a3b033"
+      },
+      {
+        "version": "1.0.0",
+        "source": "tools/google-drive.json",
+        "origin": "Google Drive · Desktop OAuth",
+        "digest": "e795e95041871874990ba7af8ed141eab9ae4fc29010dd487f4352a098f0472b"
+      }
+    ],
+    "source": "tools/google-drive-content.json",
     "origin": "Google Drive · Desktop OAuth",
-    "scopeHint": "本机个人授权，仅提供适配器声明的只读操作。",
+    "scopeHint": "按个人账号在 Google Drive 中的权限操作，支持共享云端硬盘。删除移入回收站。",
     "provider": "google-drive"
   },
   {
@@ -64,27 +225,20 @@
     "version": "1.0.0",
     "source": "rules/portable-paths.md",
     "origin": "LuckyZen/WorldTourCasino@15d8e24b4fc · AGENTS.md（通用原则改写）",
-    "scopeHint": "可独立启用，适用于多个项目。"
+    "scopeHint": "可独立启用，适用于多个项目。",
+    "digest": "eed022206f72c9ea80ffcca8557c99a2785d3e747585acff5a1e5086eb451d07"
   },
   {
-    "id": "task-scope",
+    "id": "openspec-driven-development",
     "kind": "rule",
-    "name": "任务范围",
-    "description": "保护协作者改动，按当前目标和授权决定可写范围。",
-    "version": "1.0.0",
-    "source": "rules/task-scope.md",
-    "origin": "LuckyZen/WorldTourCasino@15d8e24b4fc · AGENTS.md（通用原则改写）",
-    "scopeHint": "可独立启用，适用于多个项目。"
-  },
-  {
-    "id": "verify-changes",
-    "kind": "rule",
-    "name": "变更验证",
-    "description": "按影响面选择检查，并保留项目要求的验证与门禁。",
-    "version": "1.0.0",
-    "source": "rules/verify-changes.md",
-    "origin": "LuckyZen/WorldTourCasino@15d8e24b4fc · AGENTS.md（通用原则改写）",
-    "scopeHint": "可独立启用，适用于多个项目。"
+    "name": "使用 OpenSpec 进行规范驱动开发",
+    "description": "统一团队使用的 OpenSpec 版本，按任务影响选择官方 OPSX 流程或直接修改。",
+    "version": "1.1.1",
+    "source": "rules/openspec-driven-development.md",
+    "guide": "agent-workbench/openspec-opsx-guide.md",
+    "origin": "Agent Workbench · 团队开发规范",
+    "scopeHint": "按仓库识别适用项目，切换分支后继续生效。已接入副本会自动更新，请在接入后开启宿主新会话。",
+    "digest": "1a81f7d3f4f74818dd3da2773046d96c94640a807c8b72a798a4ca6d82734ebe"
   },
   {
     "id": "archive-synced-specs",
@@ -94,6 +248,7 @@
     "version": "1.0.0",
     "source": "rules/archive-synced-specs.md",
     "origin": "团队 OpenSpec 归档规范",
-    "scopeHint": "任一宿主绑定后，桌面与 Agent 的受控归档都会检查当前工作树。"
+    "scopeHint": "任一宿主绑定后，桌面与 Agent 的受控归档都会检查当前工作树。",
+    "digest": "7147d2873b64a3ee7251f3f21370190e58f50323f10aad7cc36598795fde3fd1"
   }
 ]

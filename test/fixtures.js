@@ -11,6 +11,21 @@ async function writeFile(root, relativePath, content) {
     return target;
 }
 
+async function createLegacyRuleCatalog(root) {
+    var catalogRoot = path.join(root, 'legacy-rule-catalog');
+    var entries = [
+        { id: 'task-scope', name: '任务范围', text: '# 保持任务范围\n' },
+        { id: 'verify-changes', name: '变更验证', text: '# 按影响范围验证变更\n' }
+    ].map(function (item) {
+        return { ...item, kind: 'rule', version: '1.0.0', source: 'rules/' + item.id + '.md' };
+    });
+    for (var entry of entries) {
+        await writeFile(catalogRoot, entry.source, entry.text);
+    }
+    await writeFile(catalogRoot, 'catalog.json', JSON.stringify(entries));
+    return catalogRoot;
+}
+
 /**
  * 创建包含完整、不完整和归档内容的独立 OpenSpec 测试项目。
  * @returns {Promise<object>} 测试项目句柄
@@ -136,6 +151,7 @@ module.exports = {
     addEmbeddedInitiativeApp: addEmbeddedInitiativeApp,
     addGenericInitiative: addGenericInitiative,
     createFixtureProject: createFixtureProject,
+    createLegacyRuleCatalog: createLegacyRuleCatalog,
     inferredStatusProvider: inferredStatusProvider,
     officialStatusProvider: officialStatusProvider
 };

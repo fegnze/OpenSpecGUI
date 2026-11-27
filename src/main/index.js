@@ -2,15 +2,21 @@
 
 var electron = require('electron');
 var HostIntegration = require('./host-integration').HostIntegration;
+var AgentInstallation = require('./agent-installation').AgentInstallation;
+var { installedDataPath } = require('./installed-skill-command.cjs');
 var path = require('node:path');
 var url = require('node:url');
 var ProjectRegistry = require('./project-registry').ProjectRegistry;
 var WorkbenchService = require('./workbench-service').WorkbenchService;
 var createDefaultInitiativeRegistry = require('../core/initiative-providers').createDefaultInitiativeRegistry;
 var registerIpc = require('./ipc').registerIpc;
+var stopDefectCliInstallations = require('./defect-cli-install').stopDefectCliInstallations;
+var OpenSpecDependencies = require('./openspec-dependencies').OpenSpecDependencies;
 var setupAppUpdates = require('./app-update').setupAppUpdates;
 var CapabilityProjectServices = require('./capability-project-services').CapabilityProjectServices;
 var CapabilityRegistry = require('./capability-registry').CapabilityRegistry;
+var RuleUpdates = require('./rule-updates').RuleUpdates;
+var supportsProjectDefectSkill = require('./feishu-defect-binding').supportsProjectSkill;
 var EmbeddedInitiativeAppHost = require('./embedded-initiative-app-host').EmbeddedInitiativeAppHost;
 var EmbeddedInitiativeAppProtocol = require('./embedded-initiative-app-protocol').EmbeddedInitiativeAppProtocol;
 var INITIATIVE_APP_SCHEME = require('./embedded-initiative-app-protocol').SCHEME;
@@ -28,7 +34,9 @@ var mainWindow = null;
 var service = null;
 var embeddedAppHost = null;
 var backgroundTools = process.argv.includes('--workbench-document-tools');
+var backgroundUiTests = process.env.OPENSPEC_GUI_TEST_BACKGROUND === '1';
 var uiReady = false;
+var prepareRuleVersions;
 var toolIdleTimer;
 var pendingToolCalls = 0;
 
@@ -47,7 +55,10 @@ var dataDirectory = process.env.OPENSPEC_GUI_USER_DATA
 app.setPath('userData', dataDirectory);
 app.setPath('sessionData', dataDirectory);
 // 密钥库初始化后，先于 Electron 建立系统菜单时恢复可见名称。
-app.prependOnceListener('will-finish-launching', function () { app.setName(productName); });
+app.prependOnceListener('will-finish-launching', function () {
+    app.setName(productName);
+    if (backgroundUiTests && process.platform === 'darwin') { app.setActivationPolicy('accessory'); }
+});
 
 protocol.registerSchemesAsPrivileged([{
     scheme: 'app',
@@ -86,11 +97,13 @@ function createWindow() {
         icon: appIconPath,
         backgroundColor: '#eef1ef',
         show: false,
+        focusable: !backgroundUiTests,
         titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
         webPreferences: {
             preload: path.join(__dirname, '..', 'preload', 'index.js'),
             contextIsolation: true,
             sandbox: true,
+            backgroundThrottling: !backgroundUiTests,
             nodeIntegration: false,
             webSecurity: true,
             allowRunningInsecureContent: false
@@ -109,13 +122,16 @@ function createWindow() {
             event.preventDefault();
         }
     });
-    mainWindow.once('ready-to-show', function () { mainWindow.show(); });
+    if (!backgroundUiTests) {
+        mainWindow.once('ready-to-show', function () { mainWindow.show(); });
+    }
     mainWindow.on('close', function (event) {
         if (service && service.archiveService.busy) { event.preventDefault(); return; }
         if (service) { service.archiveService.invalidate(); }
         if (embeddedAppHost) { embeddedAppHost.dispose(); }
     });
     mainWindow.on('closed', function () { mainWindow = null; });
+    prepareRuleVersions();
     mainWindow.loadURL('app://renderer/index.html');
 }
 
@@ -126,7 +142,7 @@ if (!app.requestSingleInstanceLock()) {
         if (argv.includes('--workbench-document-tools')) { return; }
         backgroundTools = false;
         if (!mainWindow && uiReady) { createWindow(); }
-        if (mainWindow) {
+        if (mainWindow && !backgroundUiTests) {
             if (mainWindow.isMinimized()) {
                 mainWindow.restore();
             }
@@ -137,7 +153,7 @@ if (!app.requestSingleInstanceLock()) {
 
     app.whenReady().then(async function () {
         registerAppProtocol();
-        if (process.platform === 'darwin' && app.dock) {
+        if (!backgroundUiTests && process.platform === 'darwin' && app.dock) {
             app.dock.setIcon(appIconPath);
         }
         electron.session.defaultSession.setPermissionCheckHandler(function () { return false; });
@@ -164,33 +180,97 @@ if (!app.requestSingleInstanceLock()) {
             windowProvider: function () { return mainWindow; }
         });
         var connectionOptions = { userDataPath: app.getPath('userData'), safeStorage: electron.safeStorage, openExternal: function (url) { return shell.openExternal(url); } };
-        var capabilities = new CapabilityRegistry({ userDataPath: app.getPath('userData'), getActive: function () { return registry.getActive(); } });
-        try { await capabilities.load(); }
-        catch (error) {
-            dialog.showErrorBox('无法载入本机能力登记', '请检查工作台用户目录的权限与登记文件后重试。' + '\n' + error.message);
-            app.quit();
-            return;
-        }
+        var capabilities = new CapabilityRegistry({ userDataPath: app.getPath('userData'), prepareOnly: true,
+            getActive: function () { return registry.getActive(); } });
+        var agentInstallation;
         service.options.onInvalidate = function () {
             embeddedAppHost.dispose();
             capabilities.invalidate();
+            if (agentInstallation) { agentInstallation.invalidate(); }
         };
-        var projectServices = new CapabilityProjectServices(Object.assign({}, connectionOptions, { getActive: function () { return registry.getActive(); } }));
+        var installDataPath = installedDataPath();
+        var projectServices = new CapabilityProjectServices(Object.assign({}, connectionOptions, {
+            installDataPath, getActive: function () { return registry.getActive(); },
+            ...(backgroundUiTests ? { readTeamToken: async function () { return null; } } : {})
+        }));
+        var openspecDependencies = new OpenSpecDependencies({ pathValue: backgroundUiTests ? process.env.PATH : undefined });
+        capabilities.prepareProjectBinding = function (ctx) {
+            if (ctx.id === 'feishu-defect-agent' && supportsProjectDefectSkill(ctx.bindingVersion)) {
+                return projectServices.defect(ctx, { migrateNotifications: false });
+            }
+        };
+        try {
+            await capabilities.upgradeBundledBindings(async function (ctx) {
+                if (ctx.id !== 'feishu-defect-agent' || !supportsProjectDefectSkill(ctx.bindingVersion)) { return; }
+                var project = registry.data.projects.find(function (entry) { return entry.rootPath === ctx.root; });
+                if (!project || !(await registry.inspect(project)).valid) { return; }
+                var migrationServices = new CapabilityProjectServices(Object.assign({}, connectionOptions, {
+                    getActive: function () { return registry.get(project.id); }
+                }));
+                try { await migrationServices.defect(Object.assign({ projectId: project.id }, ctx), { migrateNotifications: false }); }
+                finally { migrationServices.dispose(); }
+            });
+        } catch (error) {
+            var detail = '请检查工作台用户目录的权限与登记文件后重试。' + '\n' + error.message;
+            if (backgroundUiTests) { console.error('无法载入本机能力登记', detail); }
+            else { dialog.showErrorBox('无法载入本机能力登记', detail); }
+            app.quit();
+            return;
+        }
         var userDataPath = app.getPath('userData');
         try {
             var startDocumentService = require('./document-tool-broker').listen;
-            var broker = await startDocumentService(userDataPath, async function (host, input, signal) {
+            var broker = await startDocumentService(userDataPath, async function (host, input, signal, serviceName) {
                 pendingToolCalls += 1;
                 clearTimeout(toolIdleTimer);
-                try { return await require('./agent-document-tools').execute(userDataPath, projectServices, host, input, signal); }
+                try {
+                    if (serviceName === 'cv-mcp-headers') {
+                        return await require('./agent-cv-mcp-headers').execute(userDataPath, projectServices, host, input, signal);
+                    }
+                    if (serviceName === 'defect-notifications') {
+                        return await require('./agent-defect-notifications').execute(userDataPath, projectServices, host, input, signal);
+                    }
+                    if (serviceName !== undefined) { throw new Error('未知的工作台服务'); }
+                    return await require('./agent-document-tools').execute(userDataPath, projectServices, host, input, signal);
+                }
                 finally { pendingToolCalls -= 1; scheduleToolExit(); }
             });
             app.once('will-quit', function () { broker.close(); });
         } catch (error) { console.error('文档工具服务启动失败', error.message); }
-        app.once('will-quit', function () { projectServices.dispose(); });
-        var hostIntegration = new HostIntegration({ userDataPath: userDataPath, getActive: function () { return registry.getActive(); },
+        app.once('will-quit', function () {
+            openspecDependencies.stop();
+            stopDefectCliInstallations();
+            projectServices.dispose();
+        });
+        var hostIntegration = new HostIntegration({ userDataPath: userDataPath, installDataPath, getActive: function () { return registry.getActive(); },
             maintainInstalledPaths: app.isPackaged });
+        agentInstallation = new AgentInstallation({ userDataPath: userDataPath, installDataPath,
+            capabilities: capabilities, services: projectServices, hosts: hostIntegration });
         await hostIntegration.refreshInstalledPaths();
+        var ruleUpdates = new RuleUpdates();
+        var startupRuleUpdates;
+        function reportRuleUpdateError(error) {
+            console.error('无法核对基础规范更新', error.message);
+        }
+        async function updateProjectRules(project) {
+            try {
+                if (!project || !(await registry.inspect(project)).valid) { return; }
+                var scopedCapabilities = new CapabilityRegistry({ userDataPath, prepareOnly: true,
+                    getActive: function () { return registry.get(project.id); } });
+                var scopedInstallation = new AgentInstallation({ userDataPath, installDataPath,
+                    capabilities: scopedCapabilities, hosts: hostIntegration,
+                    enqueue: agentInstallation.enqueue.bind(agentInstallation) });
+                await ruleUpdates.update(project, scopedInstallation);
+            } catch (error) { reportRuleUpdateError(error); }
+        }
+        prepareRuleVersions = function () {
+            startupRuleUpdates ||= (async function () {
+                for (const project of registry.data.projects) {
+                    await updateProjectRules(project);
+                }
+            }());
+            return startupRuleUpdates;
+        };
         registerIpc({
             ipcMain: ipcMain,
             dialog: dialog,
@@ -198,9 +278,14 @@ if (!app.requestSingleInstanceLock()) {
             service: service,
             embeddedAppHost: embeddedAppHost,
             capabilities: capabilities,
-            hostIntegration: hostIntegration,
+            agentInstallation: agentInstallation,
+            inspectInstallations: async function (request) {
+                await prepareRuleVersions();
+                return ruleUpdates.annotate(await agentInstallation.inspect(request));
+            },
+            updateProjectRules: function (projectId) { return updateProjectRules(registry.get(projectId)); },
             projectServices: projectServices,
-            revealFile: function (file) { shell.showItemInFolder(file); },
+            openspecDependencies: openspecDependencies,
             windowProvider: function () { return mainWindow; }
         });
         uiReady = true;
@@ -221,6 +306,7 @@ if (!app.requestSingleInstanceLock()) {
         });
 
         app.on('activate', function () {
+            if (backgroundUiTests) { return; }
             backgroundTools = false;
             if (BrowserWindow.getAllWindows().length === 0) {
                 createWindow();

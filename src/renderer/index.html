@@ -7,9 +7,8 @@
     <meta name="description" content="团队 Agent 能力配置与 OpenSpec 项目工作台">
     <title>Agent Workbench</title>
     <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="workbench-status.css">
     <link rel="stylesheet" href="capability-page.css">
-    <link rel="stylesheet" href="host-setup.css">
-    <link rel="stylesheet" href="hook-records.css">
     <link rel="stylesheet" href="defect-setup.css">
     <script defer src="vendor/marked.umd.js"></script>
     <script defer src="vendor/lucide.min.js"></script>
@@ -18,10 +17,10 @@
     <script defer src="initiative-app-host.js"></script>
     <script defer src="change-archive.js"></script>
     <script defer src="change-attachments.js"></script>
+    <script defer src="workbench-status.js"></script>
+    <script defer src="capability-installation.js"></script>
     <script defer src="defect-setup.js"></script>
     <script defer src="capability-page.js"></script>
-    <script defer src="host-setup.js"></script>
-    <script defer src="hook-records.js"></script>
     <script defer src="app.js"></script>
 </head>
 <body>
@@ -32,7 +31,6 @@
                 <div class="brand-mark" aria-hidden="true"><img src="assets/product-mark.png" alt=""></div>
                 <div class="brand-copy">
                     <strong>Agent Workbench</strong>
-                    <span>本地执行工作台</span>
                 </div>
             </div>
 
@@ -61,16 +59,13 @@
                 <button type="button" data-route="binding" aria-label="能力绑定" data-tooltip="能力绑定">
                     <i data-lucide="sliders-horizontal" aria-hidden="true"></i><span>能力绑定</span>
                 </button>
-                <button type="button" data-route="hook-records" aria-label="钩子记录" data-tooltip="钩子记录">
-                    <i data-lucide="activity" aria-hidden="true"></i><span>钩子记录</span>
-                </button>
             </nav>
 
             <nav class="primary-nav" id="openspec-nav" aria-labelledby="openspec-heading" hidden>
                 <h2 id="openspec-heading" class="nav-heading">OpenSpec</h2>
-                <button type="button" data-route="overview" aria-label="执行台" aria-current="page" data-tooltip="执行台">
+                <button type="button" data-route="overview" aria-label="提案" aria-current="page" data-tooltip="提案">
                     <i data-lucide="gauge" aria-hidden="true"></i>
-                    <span>执行台</span>
+                    <span>提案</span>
                 </button>
                 <button type="button" data-route="initiatives" aria-label="专项" data-tooltip="专项">
                     <i data-lucide="layers-3" aria-hidden="true"></i>
@@ -85,15 +80,6 @@
                     <span>归档</span>
                 </button>
             </nav>
-
-            <div class="sidebar-footer">
-                <nav class="primary-nav" aria-labelledby="global-nav-heading">
-                    <h2 id="global-nav-heading" class="nav-heading">全局</h2>
-                    <button type="button" data-route="host-setup" aria-label="宿主接入" data-tooltip="宿主接入">
-                        <i data-lucide="plug" aria-hidden="true"></i><span>宿主接入</span>
-                    </button>
-                </nav>
-            </div>
         </aside>
 
         <section class="workspace">

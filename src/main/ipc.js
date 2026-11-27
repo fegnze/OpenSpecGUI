@@ -1,5 +1,7 @@
 'use strict';
 
+var installDefectCli = require('./defect-cli-install').installDefectCli;
+
 var MAX_IPC_PAYLOAD_BYTES = 65536;
 var MAX_PROJECT_PATHS = 128;
 var PROJECT_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -215,32 +217,44 @@ function registerIpc(options) {
         }
     }
 
-    if (options.hostIntegration) {
-        ['inspect', 'verification'].forEach(function (operation) {
-            ipcMain.handle('hosts:' + operation, function (event, ...args) {
+    if (options.openspecDependencies) {
+        ['check', 'install'].forEach(function (operation) {
+            ipcMain.handle('openspec-dependencies:' + operation, async function (event, request) {
                 assertTrustedRenderer(event);
-                if (args.length) { throw new Error('宿主检测不接受参数'); }
-                return options.hostIntegration[operation]();
+                var value = requestObject(request, operation === 'install' ? ['projectId', 'plan'] : ['projectId'], '项目请求');
+                var projectId = requireString(value.projectId, '项目 ID', 36, PROJECT_ID_PATTERN);
+                var plan = value.plan === undefined || value.plan === null ? null : requireString(value.plan, '改动确认', 64, /^[a-f0-9]{64}$/);
+                var registry = service.registry;
+                var project = registry.getActive();
+                if (!project || project.id !== projectId) { throw new Error('当前项目已变化'); }
+                var root = project.rootPath;
+                var status = await registry.inspect({ rootPath: root });
+                var active = registry.getActive();
+                if (!active || active.id !== projectId || active.rootPath !== root) { throw new Error('当前项目已变化'); }
+                if (!status.valid) { throw new Error(status.error); }
+                return options.openspecDependencies[operation](operation === 'install' ? { root: root, plan: plan } : { root: root });
             });
         });
-        ['install', 'remove'].forEach(function (operation) {
-            ipcMain.handle('hosts:' + operation, function (event, ...args) {
+    }
+    if (options.agentInstallation) {
+        var installationOperations = {
+            inspect: ['projectId', 'host', 'capabilityId'],
+            preview: ['projectId', 'host', 'capabilityId', 'action'],
+            apply: ['projectId', 'planId']
+        };
+        Object.entries(installationOperations).forEach(function (entry) {
+            ipcMain.handle('agent-install:' + entry[0], function (event, request) {
                 assertTrustedRenderer(event);
-                if (args.length !== 1) { throw new Error('宿主接入请求参数无效'); }
-                var value = requestObject(args[0], ['host', 'planId'], '宿主接入请求');
-                if (!['codex', 'claude', 'dsh'].includes(value.host)) { throw new Error('宿主无效'); }
-                var planId = requireString(value.planId, '接入计划', 64, SOURCE_HASH_PATTERN);
-                return options.hostIntegration[operation]({ host: value.host, planId: planId });
+                var value = requestObject(request, entry[1], '宿主能力接入');
+                requireString(value.projectId, '项目 ID', 36, PROJECT_ID_PATTERN);
+                if (entry[0] === 'apply') { requireString(value.planId, '计划 ID', 48, /^[a-f0-9]{48}$/); }
+                if (entry[0] !== 'apply' && !['codex', 'claude', 'dsh'].includes(value.host)) { throw new Error('宿主无效'); }
+                if (value.capabilityId !== undefined || entry[0] === 'preview') {
+                    requireString(value.capabilityId, '能力 ID', 63, IDENTIFIER_PATTERN);
+                }
+                if (entry[0] === 'inspect' && options.inspectInstallations) { return options.inspectInstallations(value); }
+                return options.agentInstallation[entry[0]](value);
             });
-        });
-        ipcMain.handle('hosts:records', function (event, ...args) {
-            assertTrustedRenderer(event);
-            if (args.length !== 1) { throw new Error('回执查询参数无效'); }
-            var value = requestObject(args[0], ['projectId', 'host', 'cursor'], '回执查询');
-            var projectId = requireString(value.projectId, '项目 ID', 36, PROJECT_ID_PATTERN);
-            if (!['all', 'codex', 'claude', 'dsh'].includes(value.host)) { throw new Error('宿主筛选无效'); }
-            return options.hostIntegration.records({ projectId: projectId, host: value.host, cursor: value.cursor == null ? null :
-                requireString(value.cursor, '回执游标', 57, /^\d{13}-[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}\.(?:codex|claude|dsh)$/) });
         });
     }
     if (options.capabilities) {
@@ -263,54 +277,151 @@ function registerIpc(options) {
     if (options.projectServices) {
         ipcMain.handle('capabilities:defect-config', async function (event, request) {
             assertTrustedRenderer(event);
-            var fields = request && request.action === 'save-settings' ? ['revision','values'] :
-                request && request.action === 'authorize' ? ['provider'] : [];
+            var accountActions = {
+                'lookup-project': 'lookupProject',
+                'check-project-account': 'checkProjectAccount',
+                'authorize-project-account': 'authorizeProjectAccount'
+            };
+            var action = request && request.action;
+            var accountAction = typeof action === 'string' && Object.hasOwn(accountActions, action) ? accountActions[action] : null;
+            var adoptArea = action === 'adopt-project-settings' ? 'project' : action === 'adopt-notification-settings' ? 'notifications' : null;
+            var fields = action === 'save-settings' ? ['revision','values','projectLink','useTeamProjectLink'] : ['authorize', 'install-cli'].includes(action) ? ['provider'] : [];
+            if (adoptArea) { fields = ['sourceHost']; }
+            if (action === 'save-notification-app') { fields = ['revision', 'appId', 'appSecret', 'useTeamDefault']; }
+            if (action === 'save-recipient-mapping') { fields = ['revision', 'callbackUrl', 'useTeamDefault']; }
+            if (action === 'open-recipient-mapping') { fields = ['revision']; }
+            if (accountAction) { fields = action === 'lookup-project' ? ['query','projectHost','profile'] : ['projectHost','profile']; }
             var value = requestObject(request, ['projectId','host','action'].concat(fields), '飞书缺陷项目设置');
+            for (var flag of ['useTeamProjectLink', 'useTeamDefault']) {
+                if (value[flag] !== undefined && typeof value[flag] !== 'boolean') { throw new Error('团队预设选项无效'); }
+            }
+            if (!accountAction && !adoptArea && !['read-settings', 'save-settings', 'check-auth', 'authorize', 'cancel-feishu-authorization', 'install-cli',
+                'read-notification-settings', 'save-notification-app', 'save-recipient-mapping', 'open-recipient-mapping'].includes(action)) {
+                throw new Error('未知的飞书缺陷项目设置操作');
+            }
             var id = requireString(value.projectId, '项目 ID', 36, PROJECT_ID_PATTERN);
-            var ctx = await options.capabilities.requireBinding(value, 'feishu-defect-agent');
-            var scoped = await options.projectServices.defect(ctx);
-            if (value.action === 'read-settings') { return scoped.defectBinding.readSettings(id); }
+            var sourceHost = adoptArea && requireString(value.sourceHost, '配置来源宿主', 6, /^(codex|claude|dsh)$/);
+            if (action === 'install-cli' && !['meegle', 'feishu'].includes(value.provider)) { throw new Error('不支持安装此工具'); }
+            var ctx = await options.capabilities.configurationScope(value, 'feishu-defect-agent');
+            if (action === 'install-cli') { return installDefectCli(value.provider); }
+            var projectOnly = accountAction || adoptArea === 'project' || action === 'read-settings' || action === 'save-settings' ||
+                action === 'cancel-feishu-authorization' || (action === 'authorize' && value.provider === 'meegle');
+            var defectOptions = { migrateNotifications: !projectOnly, allowUnavailableNotifications: action === 'check-auth' };
+            var scoped = await options.projectServices.defect(ctx, defectOptions);
+            if (accountAction) {
+                var account = { projectHost: requireString(value.projectHost, '项目服务域名', 253),
+                    profile: value.profile == null ? undefined : value.profile === '' ? '' : requireString(value.profile, 'Meegle 凭证档案', 128) };
+                if (action === 'lookup-project') { account.query = requireString(value.query, '项目查询条件', 2048); }
+                var result = await scoped.defectAuth[accountAction](id, account, ctx.bindingVersion);
+                await checkConfiguration();
+                return result;
+            }
+            var projectForm = { bindingVersion: ctx.bindingVersion, projectForm: true };
+            async function checkConfiguration() {
+                var current = await options.capabilities.configurationScope(value, 'feishu-defect-agent');
+                if (current.root !== ctx.root || current.bindingVersion !== ctx.bindingVersion) {
+                    throw new Error('当前项目或能力版本已变化，请重新打开设置');
+                }
+            }
+            async function readSettings(area, services = scoped) {
+                var result = area === 'project' ? await services.defectBinding.readSettings(id, projectForm) :
+                    await services.defectNotifications.settings(ctx.bindingVersion);
+                var migrationHosts = services.migration?.[area];
+                return migrationHosts?.length ? { ...result, migrationHosts } : result;
+            }
+            function requireResolved(area) {
+                if (scoped.migration?.[area]?.length) { throw new Error('请先选择要沿用的宿主配置'); }
+            }
+            if (action === 'read-settings') { return readSettings('project'); }
+            if (action === 'read-notification-settings') { return readSettings('notifications'); }
+            if (adoptArea) {
+                return options.capabilities.enqueue(async function () {
+                    await options.projectServices.adoptDefectSettings(ctx, adoptArea, sourceHost, checkConfiguration);
+                    return readSettings(adoptArea, await options.projectServices.defect(ctx, defectOptions));
+                });
+            }
             if (value.action === 'save-settings') {
+                requireResolved('project');
                 var revision = requireString(value.revision, '配置版本', 128);
+                var projectLink = value.projectLink === undefined || value.projectLink === '' ? value.projectLink :
+                    requireString(value.projectLink, '飞书项目链接', 2048);
                 if (!value.values || typeof value.values !== 'object' || Array.isArray(value.values)) { throw new Error('缺陷设置表单无效'); }
-                return scoped.defectBinding.saveSettings(id, revision, value.values);
+                return options.capabilities.enqueue(async function () {
+                    await checkConfiguration();
+                    return scoped.defectBinding.saveSettings(id, revision, value.values,
+                        { ...projectForm, projectLink, useTeamProjectLink: value.useTeamProjectLink });
+                });
             }
-            if (value.action === 'check-auth') { return scoped.defectAuth.check(id); }
-            if (value.action === 'authorize') {
-                if (!['meegle','feishu'].includes(value.provider)) { throw new Error('未知的缺陷授权提供方'); }
-                return scoped.defectAuth.authorize(id, value.provider);
+            if (['save-notification-app', 'save-recipient-mapping', 'open-recipient-mapping'].includes(action)) {
+                requireResolved('notifications');
+                var noticeRevision = requireString(value.revision, '消息设置版本', 128);
+                if (action === 'open-recipient-mapping') {
+                    return scoped.defectNotifications.openMapping(noticeRevision, checkConfiguration);
+                }
+                var noticeContext = { bindingVersion: ctx.bindingVersion, check: checkConfiguration };
+                if (action === 'save-notification-app') {
+                    return scoped.defectNotifications.saveApp({ revision: noticeRevision,
+                        appId: requireString(value.appId, '飞书 App ID', 128), appSecret: value.appSecret,
+                        useTeamDefault: value.useTeamDefault }, noticeContext);
+                }
+                return scoped.defectNotifications.saveCallback({ revision: noticeRevision, callbackUrl: value.callbackUrl,
+                    useTeamDefault: value.useTeamDefault }, noticeContext);
             }
-            if (value.action === 'status') { return scoped.defectBinding.status(id); }
-            if (value.action === 'template') { return scoped.defectBinding.template(id); }
-            if (value.action === 'link') {
-                var picked = await dialog.showOpenDialog(windowProvider(), { title: '选择飞书缺陷单项目绑定', properties: ['openFile'], filters: [{ name: '项目设置', extensions: ['json'] }] });
-                if (picked.canceled || !picked.filePaths.length) { return { canceled: true }; }
-                await options.capabilities.requireBinding(value, 'feishu-defect-agent');
-                return scoped.defectBinding.link(id, picked.filePaths[0]);
+            if (value.action === 'check-auth') {
+                return scoped.defectAuth.check(id, ctx.bindingVersion, { notificationsUnavailable: scoped.notificationsUnavailable });
             }
-            if (value.action === 'reveal') {
-                var status = await scoped.defectBinding.status(id);
-                if (!status.path) { throw new Error('请先关联项目设置或生成示例'); }
-                options.revealFile(status.path);
-                return status;
+            if (value.action === 'cancel-feishu-authorization') { return scoped.defectAuth.cancelFeishuAuthorization(id, ctx.bindingVersion); }
+            if (!['meegle','feishu'].includes(value.provider)) { throw new Error('未知的缺陷授权提供方'); }
+            if (value.provider === 'feishu') {
+                requireResolved('notifications');
+                return scoped.defectAuth.authorize(id, value.provider, ctx.bindingVersion, checkConfiguration);
             }
-            throw new Error('未知的飞书缺陷项目设置操作');
+            return scoped.defectAuth.authorize(id, value.provider, ctx.bindingVersion);
         });
     }
     if (options.projectServices) {
-        var pendingBindingChecks = new Map();
-        // 同一绑定的授权和取消共用正在进行的校验，按收到请求的顺序交给连接服务。
-        function authorizationBinding(value) {
+        var pendingConfigurationChecks = new Map();
+        function connectionConfiguration(value) {
+            var target = value.host === undefined ? { ...value, host: 'codex' } : value;
+            return options.capabilities.configurationScope(target, value.provider);
+        }
+        // 同一配置的授权和取消共用正在进行的校验，按收到请求的顺序交给连接服务。
+        function authorizationConfiguration(value) {
             var key = JSON.stringify([value.projectId, value.host, value.provider]);
-            if (!pendingBindingChecks.has(key)) {
-                var check = options.capabilities.requireBinding(value, value.provider)
-                    .finally(function () { pendingBindingChecks.delete(key); });
-                pendingBindingChecks.set(key, check);
+            if (!pendingConfigurationChecks.has(key)) {
+                var check = connectionConfiguration(value)
+                    .finally(function () { pendingConfigurationChecks.delete(key); });
+                pendingConfigurationChecks.set(key, check);
             }
-            return pendingBindingChecks.get(key);
+            return pendingConfigurationChecks.get(key);
         }
 
-        ['status','connect','cancelAuthorization','reuse','verify','disconnect'].forEach(function (operation) {
+        ['authorizeWiki','bindWikiRoot','unbindWikiRoot'].forEach(function (operation) {
+            ipcMain.handle('connections:' + operation, async function (event, request) {
+                assertTrustedRenderer(event);
+                var value = requestObject(request, operation === 'bindWikiRoot' ? ['projectId','url'] : ['projectId'], '飞书 Wiki 请求');
+                var target = { projectId: requireString(value.projectId, '项目 ID', 36, PROJECT_ID_PATTERN), provider: 'feishu' };
+                var url = operation === 'bindWikiRoot' ? requireString(value.url, '飞书 Wiki 节点链接', 2048) : null;
+                var ctx = operation === 'authorizeWiki' ? await authorizationConfiguration(target) : await connectionConfiguration(target);
+                var check = async function () {
+                    if ((await connectionConfiguration(target)).root !== ctx.root) { throw new Error('当前项目已变化'); }
+                };
+                return options.projectServices.projectWiki(ctx, operation, url, check);
+            });
+        });
+
+        ipcMain.handle('connections:authorizeGoogleDriveContent', async function (event, request) {
+            assertTrustedRenderer(event);
+            var value = requestObject(request, ['projectId'], 'Google Drive 授权请求');
+            var target = { projectId: requireString(value.projectId, '项目 ID', 36, PROJECT_ID_PATTERN), provider: 'google-drive' };
+            var ctx = await authorizationConfiguration(target);
+            var check = async function () {
+                if ((await connectionConfiguration(target)).root !== ctx.root) { throw new Error('当前项目已变化'); }
+            };
+            return options.projectServices.projectDocumentConnection(ctx, target.provider, 'authorizeGoogleDriveContent', null, check);
+        });
+
+        ['status','connect','cancelAuthorization','reuse','verify','disconnect','install'].forEach(function (operation) {
             ipcMain.handle('connections:' + operation, async function (event, request) {
                 assertTrustedRenderer(event);
                 var configure = operation === 'connect' || operation === 'reuse';
@@ -318,7 +429,32 @@ function registerIpc(options) {
                 requireString(value.projectId, '项目 ID', 36, PROJECT_ID_PATTERN);
                 if (!['cv-test1','feishu','google-drive'].includes(value.provider)) { throw new Error('未知连接'); }
                 var oauth = value.provider !== 'cv-test1';
+                var projectConnection = value.host === undefined;
                 if (!oauth && operation === 'cancelAuthorization') { throw new Error('只有文档服务支持取消浏览器授权'); }
+                if (operation === 'install' && (oauth || value.host !== 'claude')) { throw new Error('当前宿主不支持此接入操作'); }
+                if (projectConnection && operation === 'reuse') { throw new Error('项目连接沿用同一工作树的配置'); }
+                if (!oauth && projectConnection) {
+                    var cvSettings;
+                    if (operation === 'connect') {
+                        cvSettings = requestObject(value.settings, ['token', 'useTeamDefault', 'sourceHost'], 'MCP 令牌设置');
+                        if (Object.keys(cvSettings).length !== 1 || !(
+                            (typeof cvSettings.token === 'string' && cvSettings.token.length <= 8192) ||
+                            cvSettings.useTeamDefault === true || ['codex', 'claude', 'dsh'].includes(cvSettings.sourceHost)
+                        )) { throw new Error('MCP 令牌设置无效'); }
+                    }
+                    var runProjectConnection = async function () {
+                        var projectScope = await connectionConfiguration(value);
+                        var checkProject = async function () {
+                            if ((await connectionConfiguration(value)).root !== projectScope.root) { throw new Error('当前项目已变化'); }
+                        };
+                        var result = await options.projectServices.projectCvConnection(projectScope, operation, cvSettings, checkProject);
+                        await checkProject();
+                        return result;
+                    };
+                    if (operation === 'status' || !options.agentInstallation) { return runProjectConnection(); }
+                    // 令牌变更与独立副本接入按同一队列提交。
+                    return options.agentInstallation.enqueue(runProjectConnection);
+                }
                 var settings;
                 if (configure) {
                     if (operation === 'connect' && (!value.settings || typeof value.settings !== 'object' || Array.isArray(value.settings))) {
@@ -328,15 +464,30 @@ function registerIpc(options) {
                     if (operation === 'reuse') { fields = value.provider === 'feishu' ? ['documentId'] : []; }
                     else if (oauth && Object.keys(value.settings).length === 0) { fields = []; }
                     else { fields = value.provider === 'cv-test1' ? ['token'] : value.provider === 'feishu' ? ['clientId','clientSecret','documentId'] : ['clientId','clientSecret']; }
-                    settings = requestObject(value.settings, fields, '认证参数');
+                    settings = requestObject(value.settings, projectConnection && fields.length ? fields.concat('clientIdSource') : fields, '认证参数');
                     fields.forEach(function (field) {
                         if (typeof settings[field] !== 'string' || settings[field].length > 8192) { throw new Error('认证参数无效'); }
                     });
+                    if (settings.clientIdSource !== undefined && !['team', 'override'].includes(settings.clientIdSource)) {
+                        throw new Error('OAuth 应用配置来源无效');
+                    }
+                }
+                if (!oauth && value.host === 'claude' && ['connect','reuse','install','disconnect'].includes(operation)) {
+                    return options.capabilities.enqueue(async function () {
+                        var checkBinding = function () {
+                            return operation === 'install' ? options.capabilities.requireBinding(value, value.provider) :
+                                options.capabilities.configurationScope(value, value.provider);
+                        };
+                        var selected = await checkBinding();
+                        return options.projectServices.connection(selected, value.provider, operation, settings, checkBinding);
+                    });
                 }
                 var ctx = oauth && (operation === 'connect' || operation === 'cancelAuthorization')
-                    ? await authorizationBinding(value) : await options.capabilities.requireBinding(value, value.provider);
-                var result = await options.projectServices.connection(ctx, value.provider, operation, settings);
-                await options.capabilities.requireBinding(value, value.provider);
+                    ? await authorizationConfiguration(value) : await connectionConfiguration(value);
+                var result = projectConnection
+                    ? await options.projectServices.projectDocumentConnection(ctx, value.provider, operation, settings)
+                    : await options.projectServices.connection(ctx, value.provider, operation, settings);
+                await connectionConfiguration(value);
                 return result;
             });
         });
@@ -379,7 +530,13 @@ function registerIpc(options) {
     });
 
     ipcMain.handle('projects:select', function (event, request) {
-        return service.selectProject(normalizeProjectIdRequest(request));
+        var projectId = normalizeProjectIdRequest(request);
+        var result = service.selectProject(projectId);
+        if (!options.updateProjectRules) { return result; }
+        return result.then(async function (selection) {
+            await options.updateProjectRules(projectId);
+            return selection;
+        });
     });
 
     ipcMain.handle('projects:remove', function (event, request) {

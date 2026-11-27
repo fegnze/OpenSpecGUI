@@ -69,7 +69,7 @@
     var inPageSearchState = { query: '', matches: [], activeIndex: -1, returnFocus: null };
     var IN_PAGE_SEARCH_HIGHLIGHT = 'openspec-in-page-search';
     var IN_PAGE_SEARCH_CURRENT_HIGHLIGHT = 'openspec-in-page-search-current';
-    var PROJECT_VIEWS = ['binding', 'hook-records', 'overview', 'initiatives', 'specs', 'archives'];
+    var PROJECT_VIEWS = ['binding', 'overview', 'initiatives', 'specs', 'archives'];
     var archiveController = new window.OpenSpecArchiveController({
         bridge: bridge,
         getContext: function () { return { projectId: state.projectId, revision: state.revision, projectName: state.snapshot ? state.snapshot.project.name : '', archiveRecovery: state.archiveRecovery || [] }; },
@@ -405,26 +405,23 @@
     function readUrl() {
         var route = hostRouter.parse(window.location.hash);
         Object.keys(route).forEach(function (key) {
-            if (key !== 'legacyChanges' && key !== 'legacyCapabilities') { state[key] = route[key]; }
+            if (key !== 'legacyChanges' && key !== 'legacyBinding') { state[key] = route[key]; }
         });
-        if (route.legacyChanges || route.legacyCapabilities) {
+        if (route.legacyChanges || route.legacyBinding) {
             resetOverviewFilters();
-            syncUrl(true);
+            var linkState = Object.assign({}, state, { projectId: route.routeProjectId || state.projectId });
+            history.replaceState(null, '', '#' + hostRouter.serialize(linkState));
         }
         searchInput.value = state.query;
     }
 
-    function isGlobalView(view) {
-        return view === 'host-setup';
-    }
-
     function isAgentProjectView(view) {
-        return view === 'binding' || view === 'hook-records';
+        return view === 'binding';
     }
 
     function showingAgentPage() {
         var project = activeProject();
-        return !state.query && (isGlobalView(state.view) || (isAgentProjectView(state.view) && project && project.valid));
+        return !state.query && isAgentProjectView(state.view) && project && project.valid;
     }
 
     function hasProjectOpenSpec(project) {
@@ -435,6 +432,7 @@
     function projectPage(project) {
         if (!project || !project.valid) { return 'overview'; }
         var saved = localStorage.getItem('openspec-workbench-project-view:' + project.id);
+        if (saved === 'hook-records') { return 'binding'; }
         if (PROJECT_VIEWS.indexOf(saved) !== -1 && (project.openspecPath || isAgentProjectView(saved))) {
             return saved;
         }
@@ -513,7 +511,7 @@
         var activeView = state.view === 'detail' ? routeForCollection(state.entityType) : (state.view === 'initiative' ? 'initiatives' : state.view);
         projectAgentNav.hidden = !project || !project.valid;
         openSpecNav.hidden = !hasProjectOpenSpec(project);
-        searchInput.disabled = openSpecNav.hidden || isGlobalView(state.view);
+        searchInput.disabled = openSpecNav.hidden;
         updateRefreshControl(project);
         if (state.view === 'search') { activeView = ''; }
         rememberProjectPage(activeView);
@@ -541,19 +539,12 @@
 
     function renderAgentPage() {
         var project = activeProject();
-        if (isGlobalView(state.view)) {
-            window.OpenSpecHostSetup.show(page, bridge, project && project.valid ? project : null);
-            return;
-        }
-        if (state.view === 'binding') {
-            window.OpenSpecCapabilityPage.show({
-                page: page, bridge: bridge, view: state.view,
-                projectId: project && project.valid ? project.id : null,
-                projectName: project && project.valid ? project.name : ''
-            });
-            return;
-        }
-        window.OpenSpecHookRecords.show(page, bridge, project);
+        window.OpenSpecCapabilityPage.show({
+            page: page, bridge: bridge, view: state.view,
+            projectId: project && project.valid ? project.id : null,
+            projectName: project && project.valid ? project.name : '',
+            renderMarkdown: sanitizeMarkdown
+        });
     }
 
     function progressHtml(tasks, label) {
@@ -980,7 +971,7 @@
         var currentTask = entity.nextTask ? '<span class="task-code">' + escapeHtml(entity.nextTask.id) + '</span>' + escapeHtml(entity.nextTask.text) : escapeHtml(entity.nextAction);
         var locateAction = entity.nextTask ? '<button class="secondary-command locate-task-button" type="button" data-action="locate-current-task">' + icon('locate-fixed', 15) + '<span>定位任务</span></button>' : '';
         var warningContext = renderWarnings(entity.warnings);
-        page.innerHTML = '<button class="back-button" type="button" data-route="overview">' + icon('arrow-left', 16) + '返回执行台</button><header class="change-detail-header"><div class="change-identity"><div class="change-state-line">' + controlBadge(entity.controlState) + '<span class="entity-id">' + escapeHtml(entity.id) + '</span>' + proposalCopyButton(entity.id, 'detail-copy-button') + '</div><h1>' + escapeHtml(entity.title) + '</h1></div><div class="detail-score"><strong>' + entity.tasks.percent + '%</strong><span>' + entity.tasks.completed + ' / ' + entity.tasks.total + ' tasks</span>' + progressHtml(entity.tasks, entity.title + ' 总体任务进度') + '</div></header><nav class="detail-tabs" aria-label="提案详情视图"><button type="button" data-panel="tasks" aria-current="page">' + icon('list-checks', 16) + '任务执行</button><button type="button" data-panel="documents">' + icon('files', 16) + '上下文文档</button></nav><section class="next-action-banner current-task-focus is-' + entity.controlState + '"><span class="next-action-icon">' + icon(entity.nextTask ? 'play' : controlIcon(entity.controlState), 19) + '</span><span><small>' + (entity.nextTask ? '当前任务' : '执行状态') + '</small><strong>' + currentTask + '</strong>' + (entity.nextTask ? '<em>' + escapeHtml(entity.nextTask.groupTitle) + ' · 剩余 ' + entity.remainingTasks + ' 项</em>' : '') + '</span>' + locateAction + '</section><div class="change-detail-layout"><main class="task-execution"><div class="panel-heading"><div><h2>任务阶段</h2><span>按 tasks.md 顺序</span></div><span class="task-total">' + entity.tasks.total + ' tasks</span></div>' + (groups.length ? groups.map(function (group) { return taskGroup(group, entity); }).join('') : '<div class="empty-state compact-task-state">' + icon('list-x', 24) + '<h2>还没有任务清单</h2><p>可继续查看已有规划文档和诊断信息。</p></div>') + '</main><aside class="context-rail"><details class="context-panel" open><summary>' + icon('panel-right', 15) + '<span>次级上下文</span><small>' + entity.documents.length + ' 个文档</small></summary><div class="context-panel-body">' + warningContext + '<section><h2>规划文档</h2><div class="context-document-list">' + entity.documents.map(contextDocumentButton).join('') + '</div></section><section class="source-panel"><span>状态来源</span><strong>' + (entity.statusSource === 'cli' ? 'OpenSpec CLI' : '文件推断') + '</strong><small>更新于 ' + formatDate(entity.modifiedAt) + '</small></section></div></details></aside></div>';
+        page.innerHTML = '<button class="back-button" type="button" data-route="overview">' + icon('arrow-left', 16) + '返回提案</button><header class="change-detail-header"><div class="change-identity"><div class="change-state-line">' + controlBadge(entity.controlState) + '<span class="entity-id">' + escapeHtml(entity.id) + '</span>' + proposalCopyButton(entity.id, 'detail-copy-button') + '</div><h1>' + escapeHtml(entity.title) + '</h1></div><div class="detail-score"><strong>' + entity.tasks.percent + '%</strong><span>' + entity.tasks.completed + ' / ' + entity.tasks.total + ' tasks</span>' + progressHtml(entity.tasks, entity.title + ' 总体任务进度') + '</div></header><nav class="detail-tabs" aria-label="提案详情视图"><button type="button" data-panel="tasks" aria-current="page">' + icon('list-checks', 16) + '任务执行</button><button type="button" data-panel="documents">' + icon('files', 16) + '上下文文档</button></nav><section class="next-action-banner current-task-focus is-' + entity.controlState + '"><span class="next-action-icon">' + icon(entity.nextTask ? 'play' : controlIcon(entity.controlState), 19) + '</span><span><small>' + (entity.nextTask ? '当前任务' : '执行状态') + '</small><strong>' + currentTask + '</strong>' + (entity.nextTask ? '<em>' + escapeHtml(entity.nextTask.groupTitle) + ' · 剩余 ' + entity.remainingTasks + ' 项</em>' : '') + '</span>' + locateAction + '</section><div class="change-detail-layout"><main class="task-execution"><div class="panel-heading"><div><h2>任务阶段</h2><span>按 tasks.md 顺序</span></div><span class="task-total">' + entity.tasks.total + ' tasks</span></div>' + (groups.length ? groups.map(function (group) { return taskGroup(group, entity); }).join('') : '<div class="empty-state compact-task-state">' + icon('list-x', 24) + '<h2>还没有任务清单</h2><p>可继续查看已有规划文档和诊断信息。</p></div>') + '</main><aside class="context-rail"><details class="context-panel" open><summary>' + icon('panel-right', 15) + '<span>次级上下文</span><small>' + entity.documents.length + ' 个文档</small></summary><div class="context-panel-body">' + warningContext + '<section><h2>规划文档</h2><div class="context-document-list">' + entity.documents.map(contextDocumentButton).join('') + '</div></section><section class="source-panel"><span>状态来源</span><strong>' + (entity.statusSource === 'cli' ? 'OpenSpec CLI' : '文件推断') + '</strong><small>更新于 ' + formatDate(entity.modifiedAt) + '</small></section></div></details></aside></div>';
         refreshIcons();
         appendArchiveAction(entity);
         refreshIcons();
@@ -1005,7 +996,7 @@
         var tabs = entity.documents.map(function (documentItem) { return '<button class="document-tab" type="button" role="tab" data-document-id="' + escapeHtml(documentItem.id) + '" aria-selected="' + (documentItem.id === state.documentId) + '">' + escapeHtml(documentLabel(documentItem)) + '</button>'; }).join('');
         var meta = entity.tasks ? controlBadge(entity.controlState) + '<span class="entity-id">' + entity.tasks.completed + ' / ' + entity.tasks.total + ' tasks</span>' : '<span class="type-chip">正式规范</span><span class="entity-id">' + entity.requirements + ' Requirements · ' + entity.scenarios + ' Scenarios</span>';
         var copyProposalAction = entity.type === 'spec' ? '' : proposalCopyButton(entity.id, 'detail-copy-button');
-        page.innerHTML = '<button class="back-button" type="button" data-route="' + backView + '">' + icon('arrow-left', 16) + '返回' + (backView === 'overview' ? '执行台' : (backView === 'archives' ? '归档' : '规范')) + '</button><header class="document-detail-header"><div><span class="project-context">' + escapeHtml(typeLabel(entity.type)) + '</span><h1>' + escapeHtml(entity.title) + '</h1><div class="detail-meta">' + meta + '<span class="entity-id">' + escapeHtml(entity.id) + '</span>' + copyProposalAction + '</div></div></header>' + (entity.type === 'active' ? '<nav class="detail-tabs" aria-label="提案详情视图"><button type="button" data-panel="tasks">' + icon('list-checks', 16) + '任务执行</button><button type="button" data-panel="documents" aria-current="page">' + icon('files', 16) + '上下文文档</button></nav>' : '') + '<div class="document-bar"><div class="document-tabs" role="tablist" aria-label="文档类型">' + tabs + '</div><div class="document-actions"><div class="segmented-control" aria-label="文档视图"><button class="segment-button" type="button" data-mode="rendered" aria-pressed="' + (state.documentMode === 'rendered') + '">阅读</button><button class="segment-button" type="button" data-mode="raw" aria-pressed="' + (state.documentMode === 'raw') + '">原文</button></div><button class="icon-text-button" type="button" data-action="copy-path" data-tooltip="复制项目相对路径" aria-label="复制项目相对路径">' + icon('copy', 15) + '<span>复制路径</span></button></div></div><div id="document-container"><div class="loading-state" aria-label="正在读取文档"><span></span><span></span><span></span></div></div>';
+        page.innerHTML = '<button class="back-button" type="button" data-route="' + backView + '">' + icon('arrow-left', 16) + '返回' + (backView === 'overview' ? '提案' : (backView === 'archives' ? '归档' : '规范')) + '</button><header class="document-detail-header"><div><span class="project-context">' + escapeHtml(typeLabel(entity.type)) + '</span><h1>' + escapeHtml(entity.title) + '</h1><div class="detail-meta">' + meta + '<span class="entity-id">' + escapeHtml(entity.id) + '</span>' + copyProposalAction + '</div></div></header>' + (entity.type === 'active' ? '<nav class="detail-tabs" aria-label="提案详情视图"><button type="button" data-panel="tasks">' + icon('list-checks', 16) + '任务执行</button><button type="button" data-panel="documents" aria-current="page">' + icon('files', 16) + '上下文文档</button></nav>' : '') + '<div class="document-bar"><div class="document-tabs" role="tablist" aria-label="文档类型">' + tabs + '</div><div class="document-actions"><div class="segmented-control" aria-label="文档视图"><button class="segment-button" type="button" data-mode="rendered" aria-pressed="' + (state.documentMode === 'rendered') + '">阅读</button><button class="segment-button" type="button" data-mode="raw" aria-pressed="' + (state.documentMode === 'raw') + '">原文</button></div><button class="icon-text-button" type="button" data-action="copy-path" data-tooltip="复制项目相对路径" aria-label="复制项目相对路径">' + icon('copy', 15) + '<span>复制路径</span></button></div></div><div id="document-container"><div class="loading-state" aria-label="正在读取文档"><span></span><span></span><span></span></div></div>';
         refreshIcons();
         appendArchiveAction(entity);
         refreshIcons();
@@ -1185,9 +1176,7 @@
 
     async function refreshCurrentPage() {
         if (!showingAgentPage()) { return loadWorkspace(true); }
-        if (isGlobalView(state.view)) { return window.OpenSpecHostSetup.refresh(); }
-        if (state.view === 'binding') { window.OpenSpecCapabilityPage.refresh(); }
-        if (state.view === 'hook-records') { window.OpenSpecHookRecords.refresh(); }
+        window.OpenSpecCapabilityPage.refresh();
         var project = activeProject();
         if (!project) { return; }
         var requestId = state.currentWorkspaceRequest;
@@ -1249,11 +1238,8 @@
 
     function updateRefreshControl(project) {
         var busy = state.workspacePending && !showingAgentPage();
-        var label = isGlobalView(state.view) ? '重新检测本机宿主' : '刷新项目内容';
-        refreshButton.setAttribute('aria-label', label);
-        refreshButton.dataset.tooltip = label;
         refreshButton.classList.toggle('is-refreshing', busy);
-        refreshButton.disabled = busy || (!isGlobalView(state.view) && (!project || !project.valid));
+        refreshButton.disabled = busy || !project || !project.valid;
     }
 
     function updateProjectSelector() {
@@ -1274,7 +1260,7 @@
         document.title = active ? active.name + ' · Agent Workbench' : 'Agent Workbench';
         toolbarProjectName.textContent = active ? active.name : '选择项目';
         toolbarProjectButton.classList.toggle('is-invalid', Boolean(active && !active.valid));
-        searchInput.disabled = !active || !active.valid || !hasOpenSpec || isGlobalView(state.view);
+        searchInput.disabled = !hasOpenSpec;
         updateRefreshControl(active);
         refreshIcons();
     }
@@ -1400,7 +1386,7 @@
         state.changeScope = 'independent';
         state.query = '';
         state.routeProjectId = state.registry.activeProjectId || '';
-        if (!isGlobalView(state.view)) { state.view = projectPage(activeProject()); }
+        state.view = projectPage(activeProject());
         resetOverviewFilters();
         searchInput.value = '';
         syncUrl(true);

@@ -6,7 +6,7 @@ Agent Workbench（Agent 工作台）是团队的本地桌面应用。成员在�
 
 - 添加单个项目，或在父目录内扫描并区分 Git 与 OpenSpec 项目
 - 在侧栏快速切换项目，维护失效路径、重新关联或移除注册项
-- 切换项目时恢复上次访问的项目页面。底部「宿主接入」可检测本机 Codex、Claude Code 和 DeepSeek Harness 桌面版的版本、查看支持的事件，并一键接入或解除用户级钩子
+- 切换项目时恢复上次访问的项目页面。每项能力在详情中显示 Codex、Claude Code 和 DeepSeek Harness 的接入状态
 - 按进行中、待归档、需要处理查看提案状态
 - 在提案详情首屏查看 task 阶段、当前任务和精确分段进度
 - 阅读 proposal、design、tasks、delta specs、正式 specs 和归档记录
@@ -15,37 +15,33 @@ Agent Workbench（Agent 工作台）是团队的本地桌面应用。成员在�
 - 在同一项目内并列管理独立 OpenSpec Changes、普通 Initiative 与独立 Initiative App
 - 自动发现 `openspec/initiatives/<id>/initiative.yaml` 普通专项，并以通用页面展示关联 Change 与登记成果
 - 从 `openspec/<collection>/<id>/initiative-app.json` 固定深度发现独立专项应用，并在原生隔离视图中原样运行项目自己的静态 Dashboard
-- 使用统一的工作台图标标识侧栏、Dock、Finder 和应用包
+- 在侧栏使用透明圆形徽章，在 Dock、Finder 和应用包中为徽章配浅银灰渐变圆角底板
 - 优先使用项目 OpenSpec CLI，CLI 不可用时自动回退为文件推断
 - 多个项目共用一个 Electron 实例。文档 OAuth 授权期间临时监听本机回环地址接收回调
 
 ## 项目能力绑定
 
-在侧栏「Agent 配置 → 能力绑定」查看当前应用收录的 Skills、MCP、Tools 和基础规范。同一版本的工作台向所有项目展示相同的目录。选择项目和目标宿主，预览版本与权限后确认启用。新项目初始均未启用。独立 worktree 可以选择不同版本和连接参数。本机显示别名按能力 ID 保存。
+在侧栏「Agent 配置 → 能力绑定」选择能力，在同一详情中完成项目配置并查看各宿主的状态。对目标宿主点击接入、更新或解除后，可预览影响并确认。切换 Git 分支后可手动刷新状态。能力随工作台整包发布，成员可以自主将能力或配置更新应用到已接入的宿主。独立 worktree 可以管理各自的连接参数。本机显示别名按能力 ID 保存。
 
-在「Agent 配置 → 钩子记录」按时间查看当前工作树的回执。可筛选 Codex、Claude Code 或 DeepSeek Harness，点击事件名查看当时的能力绑定与检查版本。回执会说明规则放行、拒绝或跳过的原因。工作台能观测到的检查超时会单独记录。宿主提前结束钩子时可能没有回执，工具的实际结果可在宿主会话中核对。
+接入状态以实际安装文件和宿主配置为准。需要验证时，从同一工作树打开目标 Agent 的新会话，按能力详情的提示检查发现或实际调用。「可移植路径」保留本机检查证据，以便核对当前安装是否执行过检查。
 
 维护者在 `src/capabilities/catalog.json` 和配套目录中收录能力，随应用发版。规则文件可使用 YAML 元数据 `workbench.requires` 声明键值约束。工作台在绑定前报告同一范围内互相冲突的规则及其来源。
 
-- **Skills** 包含飞书缺陷 Agent 和 WTC 的 git-commit。飞书缺陷工作流使用个人 Meegle 身份及项目字段映射，在「能力绑定」中选中飞书缺陷，打开「项目设置」即可填写项目键、默认视图或缺陷、字段映射、工程与发布信息。「账号与授权」分别检查 Meegle、飞书个人身份和消息条件。「配置文件」可关联已有 JSON。绑定后的版本详情提供本机 SKILL.md 的路径，配套脚本与参考资料位于同一目录。git-commit 依赖 WTC 的工程脚本和提交约定。
-- **MCP** 的 cv-test1 固定使用团队提供的 Streamable HTTP 地址。成员填写个人 Bearer Token 后可验证握手、查看服务报告的版本和返回的工具。
-- **Tools** 包含飞书文档和 Google Drive。在「能力绑定」选择工作树、宿主和版本，启用后打开「连接设置」，在系统浏览器授权。成员可在能力详情展开「在 Agent 中验证」并复制提示词。
-- **基础规范** 包含可移植路径、任务范围、变更验证和「归档前同步正式规范」。在一个宿主选用归档规则后，当前工作树的桌面和受控 Agent 归档都要求先同步正式规范。其他工作树可以独立选择。WorldTourCasino 本身已要求先同步。
+- **Skills** 提供内置飞书缺陷 Agent。绑定飞书缺陷后，在条目详情的「项目配置」填写飞书项目链接，并在「账号与授权」安装和检查 CLI、配置飞书消息应用及收件人映射。保存消息应用后，点击「授权飞书个人身份」并在飞书官方页面确认，工作台会核验授权结果。同一工作树启用其他宿主时，可直接沿用这些设置和已核验的账号授权。接入宿主后，在 Agent 对话中发起飞书缺陷任务，按提示提供本轮缺陷或视图链接和工作分支。任务运行期间可在同一会话请求暂停、恢复原任务或结束。
+- **MCP** 的 cv-test1 固定使用团队提供的 Streamable HTTP 地址。同一工作树验证一次访问令牌，再分别接入 Codex、Claude Code 和 DeepSeek Harness。成员可使用团队预填、保存本机覆盖或恢复团队预填。团队部署可在使用者的 macOS 钥匙串预置通用密码，服务为 `dev.openspec.gui.team.cv-test1`，账户为 `agent-workbench`。
+- **Tools** 包含飞书文档和 Google Drive。在「能力绑定」选择工作树，在条目详情授权并验证连接，然后接入所需宿主。成员可在能力详情展开「在 Agent 中验证」并复制提示词。
+- **基础规范** 包含可移植路径、「使用 OpenSpec 进行规范驱动开发」和「归档前同步规范」。在 OpenSpec 规范详情可展开团队 OPSX 手册，并在「OpenSpec 依赖」中检查和一键安装团队基线 OpenSpec 2.2.0 的 CLI 与全局官方 Skills。按钮随状态显示一键安装、升级、迁移或接入。迁移会先列出仓库改动并经确认。项目特有的残留可复制 Agent 提示词交给宿主处理。接入后，按仓库适用的规则和手册副本位于选定宿主的用户配置目录。已接入的基础规范会随新版应用的能力版本自动更新。
 
-从早期版本升级后，原有项目绑定和显示别名继续保留。旧全局绑定和本机自定义条目可在「能力绑定 → 旧版记录」查看原始备份路径。固定使用飞书缺陷 Skill 1.1.0 的项目，可在「项目绑定」预览并采用 1.2.0，以便按当前工作树和宿主自动读取设置。继续使用旧快照时，可通过 `--binding` 指定配置文件。
+从早期版本升级后，原有项目绑定和显示别名继续保留。旧全局绑定和本机自定义条目可在「能力绑定 → 旧版记录」查看原始备份路径。工作台会迁移已绑定的飞书缺陷项目设置。新任务采用随包实现，旧任务可在原工作树和宿主按运行 ID 恢复。飞书文档继续按该连接的实际授权开放操作。
 
-在侧栏底部打开「宿主接入」，选择 Codex 或 Claude Code，核对当前用户配置和共享钩子路径后点击「一键接入」。工作台会补齐 `SessionStart` 和 `PreToolUse`。Codex 显示「待信任」时，在宿主打开 `/hooks` 审阅并信任入口。Claude Code 在目标工作树的新会话中按提示确认工作区信任。工作台关闭后，钩子继续使用应用自带的运行环境。解除接入只移除工作台为该宿主登记的项目，已有手工配置和另一宿主共用的程序会保留。
-
-DeepSeek Harness 桌面版也可以在「宿主接入」一键接入。工作台读取应用自带的 `dsh` 版本，将 Cordis 插件登记到 desktop profile 的 `cordis.patch.yml`。在「能力绑定」选择 DeepSeek Harness 和目标项目后，新会话可获得已选规范与 Skill。插件通过宿主工具权限接口检查受支持的本机文件编辑。工作台里的 MCP 连接测试和宿主会话中的 MCP 注册各有独立状态。
-
-个人授权信息使用系统凭据服务加密后保存在应用用户目录。工作台绑定状态和宿主实际加载状态分别显示。原生接入进度见[工作台任务清单](openspec/changes/add-agent-workbench/tasks.md)。
+接入会按能力和宿主写入独立安装副本。Codex 和 Claude Code 从项目的 Skill 目录、上下文或 MCP 配置加载。DeepSeek Harness 桌面版从 `.dsh/skills` 发现 Skill，通过 Cordis 插件提供部分规则、检查和工具。新副本的运行程序、私有配置和加密凭据与工作台的 App 和用户数据分开保存。早期依赖原工作台目录的接入可在能力详情中更新为完整副本。Codex 或 Claude Code 请求信任项目配置或钩子时，在目标宿主审阅并确认。
 
 ### 在 Agent 会话中使用文档工具
 
-在「宿主接入」接入目标宿主，然后从已绑定的工作树打开新会话。DeepSeek Harness 通过插件调用原生文档工具。Codex 和 Claude Code 的启动钩子会提供稳定程序路径，Agent 可通过 shell 运行该程序，加上 `--tools codex` 或 `--tools claude`，从标准输入传入 `{"action":"list"}` 查看当前可用的操作与参数。工具每次调用都核对工作树、宿主和绑定版本。
+在文档工具的能力详情授权并接入目标宿主，然后从已绑定的工作树打开新会话。Codex 和 Claude Code 通过 MCP 发现文档工具，DeepSeek Harness 通过插件注册文档工具。每次调用都使用接入时选择的账号和权限。
 
 - **飞书文档**　3.0 支持读取 docx 和知识库中的新版文档，并可创建全文评论或文末批注。在飞书自建应用后台开通用户身份权限 `docx:document`、`wiki:node:read`、`docs:document.comment:create` 和 `offline_access`，发布后登记回调 `http://127.0.0.1:47921/oauth/callback`，在工作台填写 App ID、App Secret 和一份本人可访问的文档。已有 1.0/2.0 绑定可继续读取 docx 正文。要使用知识库和评论，在所选宿主升级绑定至 3.0，并按提示补充授权。
-- **Google Drive**　使用启用了 Drive API 的桌面 OAuth 客户端，授权范围为 `drive.metadata.readonly`。Agent 可按名称前缀或文件夹列出文件，也可按 ID 查看名称、类型、修改时间和浏览链接。
+- **Google Drive**　2.0 使用启用了 Google Drive API 和 Google Docs API 的桌面 OAuth 客户端，以个人账号授权 `drive` 范围。Agent 可在有权限的个人或共享云端硬盘中新建 Google Docs 和目录、读取及编辑 Google Docs 正文、重命名或移动文件、移入回收站及恢复，还可上传、下载和导出。上传和下载使用相对于当前工作树的路径。已有元数据连接可在工作台点击「授权 Google Drive 读写」，完成一次项目授权与验证后，在所需宿主点击「更新」。
 
 先用「用工作台的飞书工具读取〈文档链接〉，返回正文开头的一句话」或「用工作台的 Google Drive 工具列出最多 3 个文件的名称和 ID」验证实际读取。要验证写入，请选择可评论的测试文档，明确要求「在〈测试文档链接〉的文末添加一条‘测试’批注，返回评论 ID、所在段落链接，以及该段是否列出了这条评论」。文末批注定位到最后一个含内容的段落或媒体块。工具返回评论 ID、块位置及飞书在该块上列出评论 ID 的情况。选用飞书 3.0 的成员可以请 Agent 用原回执的 `blockId` 和 `commentId` 核对原位置和当前文末。飞书客户端中的实际展示需在原文档查看。
 
@@ -58,13 +54,11 @@ npm install
 npm start
 ```
 
-替换 `src/renderer/assets/app-icon-source.jpeg` 后，重新生成 Dock PNG 与 macOS ICNS：
+侧栏直接使用透明徽章 `src/renderer/assets/product-mark.png`。更换徽章后运行以下命令，将徽章合成到浅银灰渐变圆角底板上，生成 Dock 使用的 `assets/app-icon.png` 和 macOS 应用包使用的 `assets/app-icon.icns`。
 
 ```bash
 npm run icons:build
 ```
-
-应用内部品牌位独立使用 `src/renderer/assets/product-mark.png`，不复用 APPICON。
 
 若 Electron 官方下载源不可用，可以只为安装命令指定镜像：
 
@@ -85,12 +79,14 @@ npm run package:mac:x64
 openspec validate build-multi-project-desktop-app --strict --no-interactive
 ```
 
-端到端测试会启动 Electron 并将截图写入 `artifacts/`：
+端到端和视觉测试默认在后台运行 Electron。测试窗口保持隐藏，截图写入 `artifacts/`：
 
 ```bash
 npm run test:e2e
 npm run test:visual
 ```
+
+需要检查系统焦点、原生确认框和 macOS 二次启动时，可用 `OPENSPEC_GUI_TEST_VISIBLE=1 npm run test:e2e` 显式打开测试窗口。
 
 独立 Initiative App 的发现、协议、动作和原生 View 生命周期有独立聚焦测试：
 
@@ -153,7 +149,7 @@ npm run make
 
 预览后相关文件、CLI、目录身份或归档日期变化，旧确认即失效；目标已存在时不会覆盖。写入期间暂时阻止切换或移除项目，并等待提交结束再退出应用。首期不提供批量归档、跳过校验或撤销成功归档。
 
-Agent 可从「宿主接入」复制共享钩子程序的路径，在已登记的项目工作树内调用该程序。程序接受 `--archive preflight <change>`，输出与桌面相同的规范差异、警告、目标和 `reviewFingerprint`。向用户展示预检结果并取得归档授权后，调用 `--archive commit <change> --review <reviewFingerprint>`。每项已接受的警告追加一个 `--accept-warning <id>`。受控入口会在临时快照中用项目的 OpenSpec CLI 重新计算归档结果，然后核对审阅指纹，通过与桌面相同的写入事务提交已确认的内容。写入中断后命令返回非零退出码，结果中给出恢复状态和操作记录位置。选用「变更验证」或「归档前同步规范」的宿主会在项目上下文中收到入口路径。
+在「能力绑定」接入「归档前同步正式规范」后，Agent 可在项目工作树使用受控归档入口。先运行 `preflight <change>` 查看规范差异、警告、目标和 `reviewFingerprint`，取得归档授权后运行 `commit <change> --review <reviewFingerprint>`。每项已接受的警告追加一个 `--accept-warning <id>`。受控入口会在临时快照中用 OpenSpec CLI 重新计算归档结果、核对审阅指纹，并通过与桌面相同的事务写入。写入中断时会返回恢复状态和操作记录位置。
 
 发生写入失败时，系统尝试恢复本次修改；遇到其他工具的新修改时保留文件和备份。归档操作记录保存在上述用户数据目录的 `archive-operations/`，文件备份保存在相应规范文件旁的 `.gui-<操作 ID>.bak` 或 `.next` 文件中。界面会显示需要恢复的目录、记录位置和处理说明；请先备份并核对记录中的原始/期望内容与项目实际状态，手动恢复为原状态或完成预期归档后刷新。未决状态解决前，同一项目只能浏览，不能继续归档。系统不会在重启时自动覆盖文件，也不会用 Git 重置项目。
 

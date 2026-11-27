@@ -8,12 +8,10 @@ function invoke(channel, payload) {
 }
 
 contextBridge.exposeInMainWorld('openSpecGUI', Object.freeze({
-    hosts: Object.freeze({
-        inspect: function () { return ipcRenderer.invoke('hosts:inspect'); },
-        verification: function () { return ipcRenderer.invoke('hosts:verification'); },
-        records: function (request) { return invoke('hosts:records', request); },
-        install: function (request) { return invoke('hosts:install', request); },
-        remove: function (request) { return invoke('hosts:remove', request); }
+    agentInstall: Object.freeze({
+        inspect: function (request) { return invoke('agent-install:inspect', request); },
+        preview: function (request) { return invoke('agent-install:preview', request); },
+        apply: function (request) { return invoke('agent-install:apply', request); }
     }),
     capabilities: Object.freeze({
         list: function (request) { return invoke('capabilities:list', request); },
@@ -22,11 +20,20 @@ contextBridge.exposeInMainWorld('openSpecGUI', Object.freeze({
         apply: function (request) { return invoke('capabilities:apply', request); },
         defectConfig: function (request) { return invoke('capabilities:defect-config', request); }
     }),
+    openspecDependencies: Object.freeze({
+        check: function (request) { return invoke('openspec-dependencies:check', request); },
+        install: function (request) { return invoke('openspec-dependencies:install', request); }
+    }),
     connections: Object.freeze({
         status: function (request) { return invoke('connections:status', request); },
         connect: function (request) { return invoke('connections:connect', request); },
         cancelAuthorization: function (request) { return invoke('connections:cancelAuthorization', request); },
         reuse: function (request) { return invoke('connections:reuse', request); },
+        authorizeWiki: function (request) { return invoke('connections:authorizeWiki', request); },
+        authorizeGoogleDriveContent: function (request) { return invoke('connections:authorizeGoogleDriveContent', request); },
+        bindWikiRoot: function (request) { return invoke('connections:bindWikiRoot', request); },
+        unbindWikiRoot: function (request) { return invoke('connections:unbindWikiRoot', request); },
+        install: function (request) { return invoke('connections:install', request); },
         verify: function (request) { return invoke('connections:verify', request); },
         disconnect: function (request) { return invoke('connections:disconnect', request); }
     }),

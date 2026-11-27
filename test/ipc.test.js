@@ -104,44 +104,44 @@ test('归档 IPC 校验宿主主框架、计划身份和警告，拒绝任意路
     assert.equal(calls.length, 2);
 });
 
-test('全局宿主检测只允许主窗口调用，无命令或路径参数', async () => {
-    const handlers = new Map();
-    const sender = { mainFrame: {} };
-    const event = { sender, senderFrame: sender.mainFrame };
+test('OpenSpec 依赖 IPC 仅使用当前仍有效的项目根目录', async function () {
+    var handlers = new Map();
+    var sender = { mainFrame: {} };
+    var event = { sender: sender, senderFrame: sender.mainFrame };
+    var projectId = '12345678-1234-4123-8123-123456789abc';
+    var active = { id: projectId, rootPath: '/registered-project' };
+    var calls = [];
+    var inspect = async function () { return { valid: true }; };
     registerIpc({
-        ipcMain: { handle: (name, handler) => handlers.set(name, handler) },
-        windowProvider: () => ({ webContents: sender }),
-        hostIntegration: { inspect: async () => ({ hosts: [] }), verification: async () => ({ projectId: null, hosts: {} }) }
+        ipcMain: { handle: function (name, handler) { handlers.set(name, handler); } },
+        windowProvider: function () { return { webContents: sender }; },
+        service: { registry: { getActive: function () { return active; }, inspect: function (project) { return inspect(project); } } },
+        openspecDependencies: {
+            check: function (value) { calls.push(['check', value]); return { ready: true }; },
+            install: function (value) { calls.push(['install', value]); return { ready: true }; }
+        }
     });
-    const inspect = handlers.get('hosts:inspect');
-    assert.deepEqual(await inspect(event), { hosts: [] });
-    assert.throws(() => inspect(event, { executable: 'fixture' }), /不接受参数/);
-    assert.throws(() => inspect({ sender, senderFrame: {} }), /来源无效/);
-    const verification = handlers.get('hosts:verification');
-    assert.deepEqual(await verification(event), { projectId: null, hosts: {} });
-    assert.throws(() => verification(event, { rootPath: '/fixture' }), /不接受参数/);
-    assert.throws(() => verification({ sender, senderFrame: {} }), /来源无效/);
-});
-
-test('宿主接入和解除只接受主窗口已预览的宿主和计划', async () => {
-    const handlers = new Map();
-    const sender = { mainFrame: {} };
-    const event = { sender, senderFrame: sender.mainFrame };
-    registerIpc({
-        ipcMain: { handle: (key, fn) => handlers.set(key, fn) },
-        windowProvider: () => ({ webContents: sender }),
-        hostIntegration: { install: request => request, remove: request => request }
-    });
-    const request = { host: 'codex', planId: 'b'.repeat(64) };
-    for (const action of ['install', 'remove']) {
-        const invoke = handlers.get('hosts:' + action);
-        assert.deepEqual(invoke(event, request), request);
-        assert.throws(() => invoke({ sender, senderFrame: {} }, request), /来源无效/);
-        assert.throws(() => invoke(event, { ...request, path: 'somewhere' }), /未支持字段/);
-        assert.throws(() => invoke(event, { ...request, host: 'unknown' }), /宿主无效/);
-        assert.throws(() => invoke(event, { ...request, planId: null }), /接入计划/);
-        assert.throws(() => invoke(event, request, {}), /参数无效/);
-    }
+    var check = handlers.get('openspec-dependencies:check');
+    var install = handlers.get('openspec-dependencies:install');
+    await assert.rejects(check({ sender: sender, senderFrame: {} }, { projectId }), /来源无效/);
+    await assert.rejects(install(event, { projectId, version: '1.0.0' }), /未支持字段/);
+    await assert.rejects(install(event, { projectId, root: '/another-repo' }), /未支持字段/);
+    await assert.rejects(install(event, { projectId: '87654321-4321-4123-8123-123456789abc' }), /当前项目已变化/);
+    assert.deepEqual(await check(event, { projectId }), { ready: true });
+    assert.deepEqual(await install(event, { projectId }), { ready: true });
+    var plan = 'a'.repeat(64);
+    await assert.rejects(install(event, { projectId, plan: 'not-a-plan' }), /改动确认/);
+    await assert.rejects(check(event, { projectId, plan }), /未支持字段/);
+    assert.deepEqual(await install(event, { projectId, plan }), { ready: true });
+    inspect = async function () { return { valid: false, error: '项目已移除' }; };
+    await assert.rejects(install(event, { projectId }), /项目已移除/);
+    inspect = async function () {
+        active.rootPath = '/relinked-project';
+        return { valid: true };
+    };
+    await assert.rejects(install(event, { projectId }), /当前项目已变化/);
+    assert.deepEqual(calls, [['check', { root: '/registered-project' }], ['install', { root: '/registered-project', plan: null }],
+        ['install', { root: '/registered-project', plan }]]);
 });
 
 test('能力和凭据 IPC 只允许工作台主框架执行显式操作', async function () {
@@ -152,7 +152,7 @@ test('能力和凭据 IPC 只允许工作台主框架执行显式操作', async 
     registerIpc({
         ipcMain: { handle: function (name, handler) { handlers.set(name, handler); } },
         windowProvider: function () { return { webContents: sender }; },
-        capabilities: { requireBinding: async (r,id) => { calls.push([r.projectId,r.host,id]); return r; } },
+        capabilities: { configurationScope: async (r,id) => { calls.push([r.projectId,r.host,id]); return r; } },
         projectServices: { connection: async () => 'disconnected' }
     });
     const ctx = { projectId:'12345678-1234-4123-8123-123456789abc',host:'codex' };
@@ -163,16 +163,149 @@ test('能力和凭据 IPC 只允许工作台主框架执行显式操作', async 
     assert.throws(function () { handlers.get('capabilities:rename')({ sender: sender, senderFrame: {} }, {}); }, /来源无效/);
     assert.throws(function () { handlers.get('capabilities:rename')(event, { id: 'cv-test1', name: '新名称', source: '/tmp' }); }, /未支持字段/);
     await assert.rejects(handlers.get('capabilities:defect-config')(event, { projectId:'12345678-1234-4123-8123-123456789abc', action:'reveal', path:'/tmp' }), /未支持字段/);
+    await assert.rejects(handlers.get('capabilities:defect-config')(event, { ...ctx, action: 'install-cli', provider: 'unknown' }), /不支持安装/);
+    await assert.rejects(handlers.get('capabilities:defect-config')(event, { ...ctx, action: 'install-cli', provider: 'feishu', command: 'override' }), /未支持字段/);
     await assert.rejects(handlers.get('connections:status')(event, { provider:'cv-test1' }), /项目 ID无效/);
     assert.equal(await handlers.get('connections:status')(event, { ...ctx,provider:'cv-test1' }), 'disconnected');
     assert.deepEqual(calls, [[ctx.projectId, ctx.host, 'cv-test1'], [ctx.projectId, ctx.host, 'cv-test1']]);
+});
+
+test('工作树 CV MCP 连接仅接受一个受支持的令牌来源', async function () {
+    const handlers = new Map();
+    const sender = { mainFrame: {} };
+    const event = { sender, senderFrame: sender.mainFrame };
+    const target = { projectId: '12345678-1234-4123-8123-123456789abc', provider: 'cv-test1' };
+    const installQueue = { pending: Promise.resolve(), enqueue: require('../src/main/agent-installation').AgentInstallation.prototype.enqueue };
+    let root = '/first-worktree';
+    let started = false;
+    registerIpc({
+        ipcMain: { handle: (name, handler) => handlers.set(name, handler) },
+        windowProvider: () => ({ webContents: sender }),
+        agentInstallation: installQueue,
+        capabilities: { configurationScope: async request => {
+            assert.equal(request.host, 'codex');
+            return { root };
+        } },
+        projectServices: { projectCvConnection: async (_ctx, operation, settings, check) => {
+            started = true;
+            if (operation === 'verify') { root = '/second-worktree'; }
+            await check();
+            return { operation, settings };
+        } }
+    });
+    const connect = handlers.get('connections:connect');
+    await assert.rejects(connect(event, { ...target, settings: { useTeamDefault: true, token: 'old' } }), /令牌设置无效/);
+    await assert.rejects(connect(event, { ...target, settings: { sourceHost: '../other' } }), /令牌设置无效/);
+    const settings = { useTeamDefault: true };
+    const installation = Promise.withResolvers();
+    installQueue.enqueue(() => installation.promise);
+    const saved = connect(event, { ...target, settings });
+    await new Promise(setImmediate);
+    assert.equal(started, false);
+    installation.resolve();
+    assert.deepEqual(await saved, { operation: 'connect', settings });
+    await assert.rejects(handlers.get('connections:verify')(event, target), /当前项目已变化/);
+});
+
+test('飞书个人身份授权只接受当前项目和固定操作', async function () {
+    const handlers = new Map();
+    const sender = { mainFrame: {} };
+    const event = { sender, senderFrame: sender.mainFrame };
+    const projectId = '12345678-1234-4123-8123-123456789abc';
+    const request = { projectId, host: 'codex', action: 'authorize', provider: 'feishu' };
+    let root = '/first-worktree';
+    let authorizeCalls = 0;
+    registerIpc({
+        ipcMain: { handle: (name, handler) => handlers.set(name, handler) },
+        windowProvider: () => ({ webContents: sender }),
+        capabilities: { configurationScope: async () => ({ root, bindingVersion: '1.4.0' }) },
+        projectServices: { defect: async () => ({ defectAuth: { async authorize(id, provider, version, checkBinding) {
+            authorizeCalls++;
+            assert.deepEqual([id, provider, version], [projectId, 'feishu', '1.4.0']);
+            await checkBinding();
+            root = '/second-worktree';
+            await checkBinding();
+        } } }) }
+    });
+    const invoke = handlers.get('capabilities:defect-config');
+    await assert.rejects(invoke(event, { ...request, appSecret: 'fixture-secret' }), /未支持字段/);
+    assert.equal(authorizeCalls, 0);
+    await assert.rejects(invoke(event, request), /项目或能力版本已变化/);
+    assert.equal(authorizeCalls, 1);
+});
+
+test('收件人绑定的 IPC 打开浏览器并拒绝旧的文件导入操作', async function () {
+    const handlers = new Map();
+    const sender = { mainFrame: {} };
+    const event = { sender, senderFrame: sender.mainFrame };
+    const projectId = '12345678-1234-4123-8123-123456789abc';
+    const request = { projectId, host: 'dsh', action: 'open-recipient-mapping', revision: 'current' };
+    let calls = 0;
+    registerIpc({
+        ipcMain: { handle: (name, handler) => handlers.set(name, handler) },
+        windowProvider: () => ({ webContents: sender }),
+        dialog: { showOpenDialog: assert.fail },
+        capabilities: { configurationScope: async () => ({ root: '/fixture/worktree', bindingVersion: '1.5.0' }) },
+        projectServices: { defect: async () => ({
+            defectNotifications: { async openMapping(revision, check) {
+                assert.equal(revision, 'current');
+                await check();
+                calls++;
+                return { opened: true };
+            } }
+        }) }
+    });
+    const invoke = handlers.get('capabilities:defect-config');
+    await assert.rejects(invoke(event, { projectId, host: 'dsh', action: 'import-recipient-mapping' }), /未知的飞书缺陷项目设置操作/);
+    await assert.rejects(invoke(event, { ...request, file: '/fixture/identities.json' }), /未支持字段/);
+    assert.equal(calls, 0);
+    assert.deepEqual(await invoke(event, request), { opened: true });
+    assert.equal(calls, 1);
+});
+
+test('沿用飞书旧配置只接受宿主标识，并在保存前重验当前项目', async function () {
+    const handlers = new Map();
+    const sender = { mainFrame: {} };
+    const event = { sender, senderFrame: sender.mainFrame };
+    const request = { projectId: '12345678-1234-4123-8123-123456789abc', host: 'dsh' };
+    const form = { configured: false, values: {}, revision: 'initial' };
+    let root = '/first-worktree';
+    let migrated = false;
+    let simulateProjectChange = true;
+    registerIpc({
+        ipcMain: { handle: (name, handler) => handlers.set(name, handler) },
+        windowProvider: () => ({ webContents: sender }),
+        capabilities: { configurationScope: async () => ({ ...request, root, bindingVersion: '1.4.0' }), enqueue: task => task() },
+        projectServices: {
+            defect: async () => ({
+                defectBinding: { readSettings: async () => migrated ? { ...form, configured: true } : form },
+                migration: { project: migrated ? [] : ['codex', 'claude'] }
+            }),
+            async adoptDefectSettings(ctx, area, sourceHost, checkBinding) {
+                assert.deepEqual([ctx.root, area, sourceHost], ['/first-worktree', 'project', 'codex']);
+                if (simulateProjectChange) { root = '/second-worktree'; }
+                await checkBinding();
+                migrated = true;
+            }
+        }
+    });
+    const invoke = handlers.get('capabilities:defect-config');
+    assert.deepEqual((await invoke(event, { ...request, action: 'read-settings' })).migrationHosts, ['codex', 'claude']);
+    await assert.rejects(invoke(event, { ...request, action: 'save-settings', revision: 'initial', values: {} }), /沿用的宿主配置/);
+    const adopt = { ...request, action: 'adopt-project-settings', sourceHost: 'codex' };
+    await assert.rejects(invoke(event, { ...adopt, sourceHost: '../codex' }), /配置来源宿主/);
+    await assert.rejects(invoke(event, adopt), /项目或能力版本已变化/);
+    assert.equal(migrated, false);
+    root = '/first-worktree';
+    simulateProjectChange = false;
+    assert.deepEqual(await invoke(event, adopt), { ...form, configured: true });
 });
 
 test('浏览器授权、立即重试与取消按发送顺序交给同一文档连接', async function () {
     const handlers = new Map();
     const sender = { mainFrame: {} };
     const event = { sender, senderFrame: sender.mainFrame };
-    const ctx = { projectId: '12345678-1234-4123-8123-123456789abc', host: 'codex', provider: 'google-drive' };
+    const ctx = { projectId: '12345678-1234-4123-8123-123456789abc', provider: 'google-drive' };
     const binding = Promise.withResolvers();
     const finished = Promise.withResolvers();
     let checks = 0;
@@ -180,8 +313,12 @@ test('浏览器授权、立即重试与取消按发送顺序交给同一文档�
     registerIpc({
         ipcMain: { handle: (channel, handler) => handlers.set(channel, handler) },
         windowProvider: () => ({ webContents: sender }),
-        capabilities: { requireBinding: async () => { checks++; return binding.promise; } },
-        projectServices: { connection: async (context, provider, operation, settings) => {
+        capabilities: { configurationScope: async request => {
+            assert.equal(request.projectId, ctx.projectId);
+            checks++;
+            return binding.promise;
+        } },
+        projectServices: { projectDocumentConnection: async (context, provider, operation, settings) => {
             operations.push([operation, settings && Object.keys(settings)]);
             if (operation === 'cancelAuthorization') { finished.resolve(); }
             await finished.promise;
@@ -189,18 +326,23 @@ test('浏览器授权、立即重试与取消按发送顺序交给同一文档�
     });
     const connect = handlers.get('connections:connect');
     const cancel = handlers.get('connections:cancelAuthorization');
-    await assert.rejects(cancel(event, { ...ctx, provider: 'cv-test1' }), /文档服务/);
+    const upgrade = handlers.get('connections:authorizeGoogleDriveContent');
+    await assert.rejects(cancel(event, { ...ctx, host: 'codex', provider: 'cv-test1' }), /文档服务/);
     await assert.rejects(cancel(event, { ...ctx, settings: {} }), /未支持字段/);
     await assert.rejects(connect(event, ctx), /认证参数/);
     await assert.rejects(connect(event, { ...ctx, settings: { clientId: 'fixture' } }), /认证参数/);
+    await assert.rejects(upgrade({ sender, senderFrame: {} }, { projectId: ctx.projectId }), /来源无效/);
+    await assert.rejects(upgrade(event, ctx), /未支持字段/);
     const first = connect(event, { ...ctx, settings: { clientId: 'fixture', clientSecret: 'fixture' } });
     const restart = connect(event, { ...ctx, settings: {} });
+    const upgradeRequest = upgrade(event, { projectId: ctx.projectId });
     const stop = cancel(event, ctx);
     assert.equal(checks, 1);
     binding.resolve(ctx);
-    await Promise.all([first, restart, stop]);
+    await Promise.all([first, restart, upgradeRequest, stop]);
     assert.deepEqual(operations, [
-        ['connect', ['clientId', 'clientSecret']], ['connect', []], ['cancelAuthorization', undefined]
+        ['connect', ['clientId', 'clientSecret']], ['connect', []],
+        ['authorizeGoogleDriveContent', null], ['cancelAuthorization', undefined]
     ]);
     assert.equal(checks, 4);
 });

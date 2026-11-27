@@ -31,9 +31,9 @@ async function assertFixedSidebarScroll(page, context) {
         var workspace = document.querySelector('.workspace');
         var sidebar = document.querySelector('.sidebar');
         var toolbar = document.querySelector('.toolbar');
-        var globalNav = document.querySelector('nav[aria-labelledby="global-nav-heading"]');
+        var projectNav = document.querySelector('#project-agent-nav');
         var sidebarRect = sidebar.getBoundingClientRect();
-        var navRect = globalNav.getBoundingClientRect();
+        var navRect = projectNav.getBoundingClientRect();
 
         workspace.scrollTop = 0;
         document.scrollingElement.scrollTop = 0;
@@ -43,7 +43,7 @@ async function assertFixedSidebarScroll(page, context) {
             workspaceCanScroll: workspace.scrollHeight > workspace.clientHeight,
             sidebar: { top: sidebarRect.top, bottom: sidebarRect.bottom },
             toolbarTop: toolbar.getBoundingClientRect().top,
-            globalNav: { top: navRect.top, bottom: navRect.bottom }
+            projectNav: { top: navRect.top, bottom: navRect.bottom }
         };
     });
 
@@ -59,15 +59,15 @@ async function assertFixedSidebarScroll(page, context) {
         var workspace = document.querySelector('.workspace');
         var sidebar = document.querySelector('.sidebar');
         var toolbar = document.querySelector('.toolbar');
-        var globalNav = document.querySelector('nav[aria-labelledby="global-nav-heading"]');
+        var projectNav = document.querySelector('#project-agent-nav');
         var sidebarRect = sidebar.getBoundingClientRect();
-        var navRect = globalNav.getBoundingClientRect();
+        var navRect = projectNav.getBoundingClientRect();
         return {
             documentScrollTop: document.scrollingElement.scrollTop,
             workspaceScrollTop: workspace.scrollTop,
             sidebar: { top: sidebarRect.top, bottom: sidebarRect.bottom },
             toolbarTop: toolbar.getBoundingClientRect().top,
-            globalNav: { top: navRect.top, bottom: navRect.bottom }
+            projectNav: { top: navRect.top, bottom: navRect.bottom }
         };
     });
 
@@ -75,8 +75,8 @@ async function assertFixedSidebarScroll(page, context) {
     assert.ok(after.workspaceScrollTop > 0, context + ' 右侧 workspace 未响应滚轮');
     assert.deepEqual(after.sidebar, before.sidebar, context + ' 侧边栏位置随内容滚动');
     assert.equal(after.toolbarTop, before.toolbarTop, context + ' 工具栏位置随内容滚动');
-    assert.deepEqual(after.globalNav, before.globalNav, context + ' 全局导航随内容滚动');
-    assert.ok(after.globalNav.bottom > after.globalNav.top && after.globalNav.top >= 0 && after.globalNav.bottom <= before.viewportHeight, context + ' 全局导航不可见');
+    assert.deepEqual(after.projectNav, before.projectNav, context + ' 项目导航随内容滚动');
+    assert.ok(after.projectNav.bottom > after.projectNav.top && after.projectNav.top >= 0 && after.projectNav.bottom <= before.viewportHeight, context + ' 项目导航不可见');
     await page.evaluate(function () {
         document.querySelector('.workspace').scrollTop = 0;
     });
@@ -226,7 +226,7 @@ test('独立 Electron 应用完成多项目任务工作流与视觉验收', { ti
         assert.match(await page.locator('.onboarding-state h1').textContent(), /没有已添加的项目/);
         assert.match(await page.locator('.brand-mark img').getAttribute('src'), /assets\/product-mark\.png$/);
         assert.equal(await page.locator('.brand-mark img').evaluate(function (image) {
-            return image.complete && image.naturalWidth === 512 && image.naturalHeight === 512;
+            return image.complete && image.naturalWidth === 1024 && image.naturalHeight === 1024;
         }), true);
 
         var windowChromeRegions = await page.evaluate(function () {
@@ -261,7 +261,7 @@ test('独立 Electron 应用完成多项目任务工作流与视觉验收', { ti
         assert.deepEqual(await page.locator('.proposal-lane h2').allTextContents(), ['进行中', '待归档', '需要处理']);
         assert.deepEqual(await page.locator('#openspec-nav [data-route]').allTextContents().then(function (labels) {
             return labels.map(function (label) { return label.trim(); });
-        }), ['执行台', '专项', '规范', '归档']);
+        }), ['提案', '专项', '规范', '归档']);
         assert.equal(await page.locator('[data-route="changes"]').count(), 0);
         var overviewProgress = await page.locator('.proposal-lane-card[data-entity-id="modern-console"] .progress-bar').evaluate(function (progressBar) {
             var segments = Array.from(progressBar.querySelectorAll('.progress-segment'));
@@ -534,7 +534,10 @@ test('独立 Electron 应用完成多项目任务工作流与视觉验收', { ti
         assert.equal(securityState.imageSource, null);
         assert.equal(securityState.imageHandler, null);
         assert.equal(securityState.requireType, 'undefined');
-        assert.deepEqual(securityState.apiKeys, ['attachments', 'capabilities', 'changes', 'clipboard', 'connections', 'documents', 'hosts', 'initiativeApp', 'initiatives', 'projects', 'workspace']);
+        assert.deepEqual(securityState.apiKeys, [
+            'agentInstall', 'attachments', 'capabilities', 'changes', 'clipboard', 'connections', 'documents',
+            'initiativeApp', 'initiatives', 'openspecDependencies', 'projects', 'workspace'
+        ]);
         await uiHelpers.assertNoSeriousA11yViolations(page, '文档阅读');
         await uiHelpers.assertNoPageOverflow(page, '文档阅读');
         await uiHelpers.assertReachable(page, ['[data-panel="tasks"]', '[data-mode="rendered"]', '[data-mode="raw"]', '[data-action="copy-path"]'], '文档阅读');
@@ -599,9 +602,26 @@ test('独立 Electron 应用完成多项目任务工作流与视觉验收', { ti
         await page.waitForSelector('#project-dialog[open]');
         var restoredProjectRow = page.locator('.project-registry-row', { hasText: 'empty-specs-moved' });
         assert.doesNotMatch(await restoredProjectRow.getAttribute('class'), /is-invalid/);
-        page.once('dialog', function (dialog) { dialog.accept(); });
+        var background = launched.environment.OPENSPEC_GUI_TEST_BACKGROUND === '1';
+        if (background) {
+            // Electron 的原生确认框会显示隐藏的父窗口。后台仍检查确认文案及移除结果。
+            await page.evaluate(function () {
+                var confirm = window.confirm;
+                window.confirm = function (message) {
+                    document.body.dataset.removalConfirmation = message;
+                    window.confirm = confirm;
+                    return true;
+                };
+            });
+        } else {
+            page.once('dialog', function (dialog) { dialog.accept(); });
+        }
         await restoredProjectRow.locator('[data-project-action="remove"]').click();
         await restoredProjectRow.waitFor({ state: 'detached' });
+        if (background) {
+            assert.match(await page.locator('body').getAttribute('data-removal-confirmation'), /移除“empty-specs-moved”/);
+            await uiHelpers.assertBackgroundState(electronApp);
+        }
         await page.locator('[data-project-action="close"]').click();
         var removed = await page.evaluate(function () { return window.openSpecGUI.projects.list(); });
         assert.equal(removed.projects.some(function (project) { return project.id === beta.id; }), false);
@@ -665,12 +685,21 @@ test('独立 Electron 应用完成多项目任务工作流与视觉验收', { ti
         assert.equal(refreshed.snapshot.project.name, 'atlas-workbench');
         assert.equal(refreshed.snapshot.generatedAt, fixture.fixedNow);
 
-        var second = childProcess.spawn(launched.electronExecutable, launched.applicationArguments, {
-            env: launched.environment,
-            stdio: 'ignore'
-        });
-        assert.equal(await waitForExit(second, 8000), 0);
+        if (background && process.platform === 'darwin') {
+            // macOS 可能在应用处理事件前把同一 App 恢复到 Dock。
+            var handled = await electronApp.evaluate(function (electron) {
+                return electron.app.hasSingleInstanceLock() && electron.app.emit('second-instance', {}, process.argv);
+            });
+            assert.equal(handled, true);
+        } else {
+            var second = childProcess.spawn(launched.electronExecutable, launched.applicationArguments, {
+                env: launched.environment,
+                stdio: 'ignore'
+            });
+            assert.equal(await waitForExit(second, 8000), 0);
+        }
         assert.equal((await electronApp.windows()).length, 1);
+        if (background) { await uiHelpers.assertBackgroundState(electronApp); }
 
         await electronApp.close();
         electronApp = null;
@@ -754,18 +783,21 @@ test('embedded Initiative App 以独立 WebContentsView 原样运行并保持路
         assert.ok(Math.abs(initial.width - hostBounds.width) <= 2);
         assert.ok(Math.abs(initial.height - hostBounds.height) <= 2);
 
-        var windowFocused = await electronApp.evaluate(async function (electron) {
-            electron.app.focus({ steal: true });
-            var window = electron.BrowserWindow.getAllWindows()[0];
-            window.show();
-            window.focus();
-            var deadline = Date.now() + 1000;
-            while (!window.isFocused() && Date.now() < deadline) {
-                await new Promise(function (resolve) { setTimeout(resolve, 25); });
-            }
-            return window.isFocused();
-        });
-        await page.bringToFront();
+        var windowFocused = false;
+        if (launched.environment.OPENSPEC_GUI_TEST_BACKGROUND !== '1') {
+            windowFocused = await electronApp.evaluate(async function (electron) {
+                electron.app.focus({ steal: true });
+                var window = electron.BrowserWindow.getAllWindows()[0];
+                window.show();
+                window.focus();
+                var deadline = Date.now() + 1000;
+                while (!window.isFocused() && Date.now() < deadline) {
+                    await new Promise(function (resolve) { setTimeout(resolve, 25); });
+                }
+                return window.isFocused();
+            });
+            await page.bringToFront();
+        }
         if (windowFocused) {
             assert.equal(await page.locator('[data-action="focus-initiative-app"]').count(), 0);
             await page.keyboard.press('F6');
@@ -783,7 +815,7 @@ test('embedded Initiative App 以独立 WebContentsView 原样运行并保持路
             await page.keyboard.press('F6');
             await waitForEmbedded(function (value) { return value.focused; });
         } else {
-            context.diagnostic('macOS 未授予测试窗口前台焦点，跳过 OS focus/F6 往返检查');
+            context.diagnostic('F6 系统焦点往返检查需要前台窗口，可用 OPENSPEC_GUI_TEST_VISIBLE=1 运行');
         }
 
         await electronApp.evaluate(async function (electron) {
@@ -820,6 +852,9 @@ test('embedded Initiative App 以独立 WebContentsView 原样运行并保持路
         await page.locator('.project-registry-row', { hasText: 'empty-specs' }).locator('[data-project-action="select"]').click();
         await page.waitForSelector('.control-header');
         assert.equal(await readEmbeddedState(), null);
+        if (launched.environment.OPENSPEC_GUI_TEST_BACKGROUND === '1') {
+            await uiHelpers.assertBackgroundState(electronApp);
+        }
     } finally {
         if (electronApp) { await electronApp.close(); }
         await fixture.cleanup();
