@@ -27,6 +27,7 @@ test('实际分发目录先放齐可验证的版本包，失败保留旧索引�
     const config = { base: 'https://example.test/team', notes: '能力目录更新' };
     async function verify(file, arch) {
         assert.equal(await fs.readFile(file, 'utf8'), arch);
+        return 'identical-mapping-digest';
     }
     const version1 = { root, sourceZip: pkg, config, verify, version: '0.1.0' };
     const version2 = { ...version1, version: '0.2.0' };
@@ -40,6 +41,8 @@ test('实际分发目录先放齐可验证的版本包，失败保留旧索引�
     await assert.rejects(distribute(version2));
     assert.deepEqual(await Promise.all(archs.map(getIndex)), previous);
     await fs.writeFile(pkg('x64'), 'x64');
+    await assert.rejects(distribute({ ...version2, verify: async (_zip, arch) => 'mapping-for-' + arch }), /快照不一致/);
+    assert.deepEqual(await Promise.all(archs.map(getIndex)), previous);
     await assert.rejects(distribute({ ...version2, checkDownload: async () => 'bad' }), /SHA-256/);
     assert.deepEqual(await Promise.all(archs.map(getIndex)), previous);
     let checked = [];

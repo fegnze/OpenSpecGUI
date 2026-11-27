@@ -3,10 +3,14 @@
 var crypto = require('node:crypto');
 var fs = require('node:fs');
 var path = require('node:path');
+var isDeepStrictEqual = require('node:util').isDeepStrictEqual;
 var asar = require('@electron/asar');
+var normalizeMapping = require('../src/main/feishu-recipient-mapping').normalizeMapping;
+var snapshotPath = require('./package-recipient-mapping').snapshotPath;
 
 var SUPPORTED_ARCHITECTURES = new Set(['arm64', 'x64']);
-var SOURCE_EXTENSIONS = new Set(['.css', '.html', '.js', '.cjs', '.mjs']);
+var SOURCE_EXTENSIONS = new Set(['.css', '.html', '.js', '.cjs', '.mjs', '.svg']);
+var PRODUCT_MARK = path.join('renderer', 'assets', 'product-mark.png');
 var PRODUCT_NAME = require('../package.json').productName;
 
 function verificationError(code, message) {
@@ -25,7 +29,11 @@ function collectProductionSourceFiles(sourceRoot) {
             var target = path.join(directory, entry.name);
             if (entry.isDirectory()) {
                 collect(target);
-            } else if (entry.isFile() && (SOURCE_EXTENSIONS.has(path.extname(entry.name)) || path.relative(sourceRoot, target).startsWith('capabilities' + path.sep))) {
+                return;
+            }
+            var relative = path.relative(sourceRoot, target);
+            if (entry.isFile() && (SOURCE_EXTENSIONS.has(path.extname(entry.name)) ||
+                relative === PRODUCT_MARK || relative.startsWith('capabilities' + path.sep))) {
                 files.push(target);
             }
         });
@@ -60,6 +68,19 @@ function resolvePackagePaths(options) {
     };
 }
 
+function recipientMappingDigest(asarPath) {
+    var data;
+    try {
+        if (asar.statFile(asarPath, snapshotPath).unpacked) { throw new Error('unpacked'); }
+        data = asar.extractFile(asarPath, snapshotPath);
+        var snapshot = JSON.parse(data);
+        if (!isDeepStrictEqual(snapshot, normalizeMapping(snapshot))) { throw new Error('unexpected fields'); }
+    } catch {
+        throw verificationError('RECIPIENT_MAPPING_INVALID', '应用包缺少有效的飞书收件人映射快照。');
+    }
+    return crypto.createHash('sha256').update(data).digest('hex');
+}
+
 function verifyPackage(options) {
     options = options || {};
     var arch = options.arch;
@@ -88,7 +109,7 @@ function verifyPackage(options) {
         };
     });
     if (sourceEntries.length === 0) {
-        throw verificationError('SOURCE_EMPTY', 'No production text sources found under: ' + sourceRoot);
+        throw verificationError('SOURCE_EMPTY', 'No production sources found under: ' + sourceRoot);
     }
 
     sourceEntries.forEach(function (entry) {
@@ -112,7 +133,8 @@ function verifyPackage(options) {
         appPath: packagePaths.appPath,
         asarPath: packagePaths.asarPath,
         sourceFileCount: sourceEntries.length,
-        sourceDigest: sourceDigest(sourceEntries)
+        sourceDigest: sourceDigest(sourceEntries),
+        recipientMappingDigest: recipientMappingDigest(packagePaths.asarPath)
     };
 }
 

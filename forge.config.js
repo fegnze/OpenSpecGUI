@@ -2,19 +2,26 @@
 
 var fs = require('node:fs/promises');
 var path = require('node:path');
+var recipientMapping = require('./scripts/package-recipient-mapping');
 
 var release = process.env.OPENSPEC_GUI_RELEASE_BUILD === '1'
     ? require('./scripts/mac-release').releaseSettings(process.env) : null;
+var snapshot;
 
 module.exports = {
-    hooks: release ? {
+    hooks: {
+        prePackage: async function () {
+            snapshot = await recipientMapping.fetchSnapshot();
+        },
         packageAfterCopy: async function (_config, buildPath) {
+            await recipientMapping.writeSnapshot(buildPath, snapshot);
+            if (!release) { return; }
             var file = path.join(buildPath, 'package.json');
             var metadata = JSON.parse(await fs.readFile(file, 'utf8'));
             metadata.openspecGUIUpdateBaseURL = release.base;
             await fs.writeFile(file, JSON.stringify(metadata, null, 2) + '\n');
         }
-    } : {},
+    },
     packagerConfig: {
         ...(release ? {
             osxSign: { identity: release.identity },

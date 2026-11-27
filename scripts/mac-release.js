@@ -46,7 +46,7 @@ async function verifyZip(zip, arch, config) {
         const bundleDir = path.join(temporary, pkg.productName + '-darwin-' + arch);
         await fsp.mkdir(bundleDir);
         systemTool('/usr/bin/ditto', ['-x', '-k', zip, bundleDir]);
-        const { appPath, asarPath } = verifyPackage({ projectRoot: project, outputRoot: temporary, arch });
+        const { appPath, asarPath, recipientMappingDigest } = verifyPackage({ projectRoot: project, outputRoot: temporary, arch });
         const plist = path.join(appPath, 'Contents/Info.plist');
         const plistValue = key => systemTool('/usr/bin/plutil', ['-extract', key, 'raw', '-o', '-', plist]);
         const metadata = JSON.parse(asar.extractFile(asarPath, 'package.json'));
@@ -64,6 +64,7 @@ async function verifyZip(zip, arch, config) {
         const requirement = 'anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = "' + team + '"';
         systemTool('/usr/bin/codesign', ['--verify', '--deep', '--strict', '-R=' + requirement, appPath]);
         systemTool('/usr/bin/xcrun', ['stapler', 'validate', appPath]);
+        return recipientMappingDigest;
     } finally {
         await fsp.rm(temporary, { recursive: true, force: true });
     }
@@ -102,6 +103,7 @@ async function distribute({ root, sourceZip, version, config, verify = verifyZip
     await fsp.mkdir(lock, { mode: 0o700 });
     try {
         const pending = [];
+        let mappingDigest;
         for (const arch of architectures) {
             const dir = path.join(root, 'darwin', arch);
             const index = path.join(dir, 'RELEASES.json');
@@ -113,7 +115,9 @@ async function distribute({ root, sourceZip, version, config, verify = verifyZip
             const filename = releaseFilename(version, arch);
             const copy = path.join(lock, filename);
             await fsp.copyFile(sourceZip(arch), copy);
-            await verify(copy, arch, config);
+            const currentMappingDigest = await verify(copy, arch, config);
+            if (arch === architectures[0]) { mappingDigest = currentMappingDigest; }
+            else if (currentMappingDigest !== mappingDigest) { throw new Error('两个架构的飞书收件人映射快照不一致。'); }
             const sha256 = await digest(fs.createReadStream(copy));
             const url = config.base + '/darwin/' + arch + '/' + filename;
             const updateTo = { name: pkg.productName + ' ' + version, version, arch, sha256, url,
@@ -150,13 +154,11 @@ async function run(mode) {
     const version = pkg.version;
     const stage = path.join(out, 'release', version);
     if (mode === 'build') {
-        for (const arch of architectures) {
-            const result = spawnSync('npm', ['run', 'make:mac:' + arch], {
-                cwd: project, stdio: 'inherit', env: { ...process.env, OPENSPEC_GUI_RELEASE_BUILD: '1' }
-            });
-            if (result.error) throw result.error;
-            if (result.status !== 0) throw new Error('构建失败 ' + arch);
-        }
+        const result = spawnSync('npm', ['exec', '--', 'electron-forge', 'make', '--platform=darwin', '--arch=' + architectures.join(',')], {
+            cwd: project, stdio: 'inherit', env: { ...process.env, OPENSPEC_GUI_RELEASE_BUILD: '1' }
+        });
+        if (result.error) throw result.error;
+        if (result.status !== 0) throw new Error('macOS 发行包构建失败');
         await distribute({ root: stage, version, config, sourceZip: arch => path.join(out, 'make/zip/darwin', arch,
             pkg.productName + '-darwin-' + arch + '-' + version + '.zip') });
         console.log('发行候选已验证 ' + stage);
