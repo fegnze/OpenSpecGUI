@@ -9,7 +9,7 @@ import { Runtime } from './lib/runtime.mjs';
 import { boundedSummary } from './lib/core.mjs';
 
 const HELP = {
-  usage: 'node defects.mjs COMMAND [--binding FILE] [--state-dir DIR] [--profile PERSONAL_PROFILE] [--identity-map FILE] [--run ID] [--issue ID] [--input FILE] [--phase PHASE]; uses an explicit binding first, otherwise the current worktree settings in Agent Workbench, or projects.local.json for standalone installations',
+  usage: 'node defects.mjs COMMAND [--binding FILE] [--state-dir DIR] [--profile PERSONAL_PROFILE] [--identity-map FILE] [--run ID] [--issue ID] [--input FILE] [--phase PHASE]; uses an explicit binding first, otherwise the current worktree settings in OpenSpec GUI, or projects.local.json for standalone installations',
   runtime: 'Node.js >=22. Raw data and logs go to protected local files; stdout contains bounded JSON only.',
   commands: {
     doctor: 'Read identity, field/role metadata and binding diagnostics; never logs in.',
