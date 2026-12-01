@@ -33,11 +33,12 @@ const RENDER_VERSION = 4;
 const APP_VERSION = require('../../package.json').version;
 
 // 摘要只反映能力内容和渲染方式；工作台版本不同但能力内容相同时，提示词仍可执行。
-function digestOf(declaration, files, displayHome = '') {
+function digestOf(declaration, files, displayHome = '', assets = {}) {
     const hash = crypto.createHash('sha256');
     hash.update(RENDER_VERSION + '\0' + displayHome + '\0');
     hash.update(JSON.stringify(declaration));
     for (const key of Object.keys(files).sort()) { hash.update('\0' + key + '\0' + files[key]); }
+    for (const key of Object.keys(assets).sort()) { hash.update('\0asset:' + key + '\0'); hash.update(assets[key]); }
     return hash.digest('hex');
 }
 
@@ -76,16 +77,80 @@ function versionGate({ displayHome, declaration, digest, appVersion }) {
     ].join('\n');
 }
 
+/** 每个宿主一份的同步提示词：Agent 现场读取索引和记录，一次处理当前项目的全部适用能力。 */
+function syncPrompt({ displayHome, host, hostInfo, appVersion, embedded = false }) {
+    const index = shown(displayHome, 'catalog', 'index.json');
+    const records = shown(displayHome, 'records', host);
+    const head = embedded ? [
+        '# 同步当前项目的能力',
+        '',
+        '本机入口完成并汇报后，继续一次处理当前项目中适用于 ' + hostInfo.name + ' 的其余全部能力：只对需要的能力执行接入或升级，其余跳过，最后汇总结果。能力索引为 ' + index + '。',
+        ''
+    ] : [
+        '# 同步 Agent Workbench 能力（' + hostInfo.name + '）',
+        '',
+        '本提示词由 Agent Workbench ' + appVersion + ' 生成。你将一次处理当前项目中适用于 ' + hostInfo.name + ' 的全部能力：只对需要的能力执行接入或升级，其余跳过，最后汇总结果。路径中的 ~ 指当前用户的主目录。',
+        '',
+        '## 1. 核对工作台',
+        '',
+        '读取 ' + index + '。文件不存在时停止，告诉用户这台机器尚未安装或启动过 Agent Workbench。workbenchVersion 不是 ' + appVersion + ' 时停止，告诉用户两边的版本，请在本机 Agent Workbench 中复制本机入口的升级提示词。',
+        ''
+    ];
+    const lines = [
+        ...head,
+        '## 2. 确定仓库',
+        '',
+        '在当前工作目录运行 `git remote get-url origin`，把结果规范为仓库标识：小写，去掉协议、认证信息（@ 之前的部分）和 .git 后缀，并把 `host:owner/repo` 写成 `host/owner/repo`，例如 `github.com/luckyzen/worldtourcasino`。不在 Git 仓库中或没有 origin 时，仓库标识为空。',
+        '',
+        '## 3. 筛选适用能力',
+        '',
+        '从索引的 capabilities 中选出同时满足以下条件的能力：',
+        '',
+        '- hosts 包含 `' + host + '`；',
+        '- scope.type 为 generic，或 scope.repositories 包含当前仓库标识。',
+        '',
+        embedded ? '跳过 `workbench-access`（刚刚已处理）。处理顺序：strength 为 resident、enforced、on-demand 的能力。'
+            : '处理顺序：先 `workbench-access`，再 strength 为 resident、enforced、on-demand 的能力。',
+        '',
+        '## 4. 判断每项的动作',
+        '',
+        '记录文件：通用能力取 recordFiles["*"]，绑定仓库的能力取 recordFiles[当前仓库标识]，位于 ' + records + '/ 下。',
+        '',
+        '| 情况 | 动作 |',
+        '|---|---|',
+        '| 记录不存在，或 operation 为 remove | 接入（access） |',
+        '| 记录的 capabilityVersion 低于索引中的 version，或 result 为 not-achieved | 升级（upgrade） |',
+        '| strength 为 resident，但 ' + hostInfo.contextFile + ' 中找不到 `<!-- agent-workbench:<能力 id>:begin v=<索引中的 version> -->` | 升级（upgrade） |',
+        '| 其余情况 | 跳过 |',
+        '',
+        '## 5. 逐项执行',
+        '',
+        '对每项需要处理的能力，读取 `<该能力的 prompts>/' + host + '/<access 或 upgrade>.md`（prompts 字段给出目录），按其中的全部内容执行，包括开头的版本核对和末尾的汇报。',
+        '',
+        '- 一项失败或被用户拒绝时，按该提示词的要求写好记录，继续处理下一项。',
+        '- 不要合并或省略各能力自己的步骤，也不要处理未列入适用范围的能力。',
+        '- 同步本身不单独写记录。',
+        '',
+        '## 6. 汇总',
+        '',
+        '处理完后回复一张表：能力名称、版本、动作（接入 / 升级 / 跳过）、结果（已达成 / 未达成及原因）。写入的记录会让已打开的 Agent Workbench 自动刷新状态。',
+        ''
+    ];
+    let section = 0;
+    return lines.map(line => (/^## \d+\. /.test(line) ? line.replace(/^## \d+\./, '## ' + (++section) + '.') : line)).join('\n');
+}
+
 /** 每份提示词末尾统一追加的汇报约定。 */
-function reportContract({ displayHome, host, declaration, digest, operation }) {
+function reportContract({ displayHome, host, declaration, digest, operation, followUp = false }) {
     const targets = recordTargets(displayHome, host, declaration);
     const lines = [
         '',
         '---',
         '',
-        '## 汇报（必做，最后一步）',
+        followUp ? '## 汇报本机入口（必做）' : '## 汇报（必做，最后一步）',
         '',
-        '完成后，无论成功与否，都按记录格式写入一份 JSON 记录，然后再回复用户。',
+        followUp ? '本机入口完成后，无论成功与否，都按记录格式写入一份 JSON 记录，然后继续下面的「同步当前项目的能力」。'
+            : '完成后，无论成功与否，都按记录格式写入一份 JSON 记录，然后再回复用户。',
         '',
         '- 路径中的 ~ 指当前用户的主目录，不要换成其他用户的绝对路径。目录不存在时先创建。',
         '- 无法写入记录时（例如受沙箱限制），在回复中说明原因，并附上完整的记录 JSON，请用户放到上述位置。',
@@ -107,8 +172,8 @@ function reportContract({ displayHome, host, declaration, digest, operation }) {
     return lines.join('\n');
 }
 
-function renderCapability({ declaration, files }, { home, displayHome, hosts, appVersion }) {
-    const digest = digestOf(declaration, files, displayHome);
+function renderCapability({ declaration, files, assets = {} }, { home, displayHome, hosts, appVersion }) {
+    const digest = digestOf(declaration, files, displayHome, assets);
     const versionDir = path.join(home, 'catalog', declaration.id, declaration.version);
     const shownDir = shown(displayHome, 'catalog', declaration.id, declaration.version);
     const output = { 'capability.json': JSON.stringify({ ...declaration, digest, publishedBy: appVersion }, null, 2) + '\n' };
@@ -122,6 +187,7 @@ function renderCapability({ declaration, files }, { home, displayHome, hosts, ap
         legacyBlockPrefix: declaration.legacyBlockPrefix || '',
         repositories: declaration.scope.type === 'repository' ? declaration.scope.repositories.map(normalizeRepository).join('、') : ''
     };
+    for (const [name, content] of Object.entries(assets)) { output[path.join('assets', ...name.split('/'))] = content; }
     for (const doc of declaration.docs || []) {
         output[path.join('docs', path.basename(doc))] = renderTemplate(files[doc], base);
     }
@@ -135,9 +201,12 @@ function renderCapability({ declaration, files }, { home, displayHome, hosts, ap
             output[path.join('blocks', host + '.md')] = params.blockContent + '\n';
         }
         for (const operation of OPERATIONS) {
+            // 本机入口的接入和升级提示词包含同步：入口完成后，一次处理当前项目的其余全部适用能力。
+            const followUp = declaration.id === ACCESS_ID && operation !== 'remove';
             const text = versionGate({ displayHome, declaration, digest, appVersion }) +
                 renderTemplate(files[declaration.prompts[operation]], params).trimEnd() + '\n' +
-                reportContract({ displayHome, host, declaration, digest, operation });
+                reportContract({ displayHome, host, declaration, digest, operation, followUp }) +
+                (followUp ? '\n' + syncPrompt({ displayHome, host, hostInfo: hosts[host], appVersion, embedded: true }) : '');
             output[path.join('prompts', host, operation + '.md')] = text;
         }
     }
@@ -189,6 +258,12 @@ function indexEntry(declaration, digest, hosts, displayHome) {
         scope: declaration.scope.type === 'repository'
             ? { type: 'repository', repositories: declaration.scope.repositories.map(normalizeRepository) } : { type: 'generic' },
         hosts: supportedHosts(declaration, hosts),
+        recordFiles: declaration.scope.type === 'repository'
+            ? Object.fromEntries(declaration.scope.repositories.map(repo => {
+                const scope = { type: 'repository', repository: normalizeRepository(repo) };
+                return [scope.repository, recordFileName(declaration.id, scope)];
+            }))
+            : { '*': recordFileName(declaration.id, { type: 'generic' }) },
         detail: shown(displayHome, 'catalog', declaration.id, declaration.version, 'capability.json'),
         prompts: shown(displayHome, 'catalog', declaration.id, declaration.version, 'prompts')
     };
@@ -217,6 +292,13 @@ async function publishWorkbenchHome({ catalogRoot, home = defaultHome(), display
         accessCapability: ACCESS_ID,
         capabilities: rendered.map(entry => indexEntry(entry.item.declaration, entry.digest, hosts, displayHome))
     };
+    for (const [host, hostInfo] of Object.entries(hosts)) {
+        const file = path.join(home, 'catalog', 'sync', host + '.md');
+        const next = syncPrompt({ displayHome, host, hostInfo, appVersion });
+        let current = null;
+        try { current = await fs.readFile(file, 'utf8'); } catch { current = null; }
+        if (current !== next) { await writeAtomic(file, next); }
+    }
     const indexFile = path.join(home, 'catalog', 'index.json');
     const nextIndex = JSON.stringify(index, null, 2) + '\n';
     let currentIndex = null;
@@ -228,9 +310,14 @@ async function publishWorkbenchHome({ catalogRoot, home = defaultHome(), display
     };
 }
 
+async function readSyncPrompt({ home = defaultHome(), host }) {
+    if (!/^[a-z]+$/.test(host || '')) { throw new Error('宿主无效'); }
+    return fs.readFile(path.join(home, 'catalog', 'sync', host + '.md'), 'utf8');
+}
+
 async function readPublishedPrompt({ home = defaultHome(), id, version, host, operation }) {
     if (!OPERATIONS.includes(operation)) { throw new Error('不支持的提示词类型'); }
     return fs.readFile(path.join(home, 'catalog', id, version, 'prompts', host, operation + '.md'), 'utf8');
 }
 
-module.exports = { HOME_NAME, defaultHome, displayHomeFor, publishWorkbenchHome, readPublishedPrompt, blockMarkers, recordTargets, digestOf };
+module.exports = { HOME_NAME, defaultHome, displayHomeFor, readSyncPrompt, publishWorkbenchHome, readPublishedPrompt, blockMarkers, recordTargets, digestOf };

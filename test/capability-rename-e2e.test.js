@@ -93,7 +93,7 @@ test('项目连接面板与项目详情重命名，保留表单、机器 ID 和�
             assert.equal(await page.locator('.cap-table tbody tr').count(), 1);
         }
         await filter.fill('');
-        for (var [category, id] of [['Skills', 'feishu-defect-agent'], ['Tools', 'feishu'], ['基础规范', 'portable-paths']]) {
+        for (var [category, id] of [['Skills', 'feishu-defect-agent'], ['Tools', 'feishu'], ['Tools', 'google-drive']]) {
             await selectCategory(category);
             await row(id).click();
             await rename();
@@ -115,10 +115,10 @@ test('项目连接面板与项目详情重命名，保留表单、机器 ID 和�
         await page.locator('#project-picker-button').click();
         await page.getByRole('option', { name: /empty-specs/ }).click();
         await nav('binding');
-        await selectCategory('基础规范');
-        await row('portable-paths').click();
+        await selectCategory('Tools');
+        await row('google-drive').click();
         await app.evaluate(function () { globalThis.releaseRename(); });
-        await panel().getByRole('heading', { name: '可移植的路径', exact: true }).waitFor();
+        await panel().getByRole('heading', { name: 'Google Drive 连接认证', exact: true }).waitFor();
         await selectCategory('MCP');
         await page.getByRole('button', { name: 'CV 联调环境', exact: true }).waitFor();
 

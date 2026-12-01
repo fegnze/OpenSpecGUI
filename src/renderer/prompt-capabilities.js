@@ -30,14 +30,14 @@
         return scope.type === 'repository' ? '绑定仓库：' + scope.repositories.join('、') : '通用';
     }
 
-    /** 按状态给出可用的提示词操作，首项为推荐操作。 */
+    /**
+     * 按状态给出可用的提示词操作。接入与升级共用首个按钮位：未接入时为接入，其余为升级（升级会重新对齐，已达成时也可执行）。
+     */
     function operationsFor(state) {
         switch (state.status) {
             case 'not-installed': return ['access'];
-            case 'upgrade-available': return ['upgrade', 'remove'];
-            case 'not-achieved': case 'abnormal': return ['upgrade', 'access', 'remove'];
-            case 'achieved': return ['remove'];
-            default: return [];
+            case 'unsupported': case 'not-applicable': return [];
+            default: return ['upgrade', 'remove'];
         }
     }
 
@@ -76,7 +76,7 @@
             return control;
         }
 
-        function hostName(host) {
+function hostName(host) {
             var found = data && data.hosts.find(function (item) { return item.id === host; });
             return found ? found.name : host;
         }
@@ -89,7 +89,7 @@
 
         function drawAccess() {
             accessSection.replaceChildren(element('h2', '本机接入'),
-                element('p', '每个宿主接入一次：把提示词交给该宿主的 Agent，它会在全局上下文文档写入工作台入口，并公开能力索引。', 'cap-detail'));
+                element('p', '每个宿主接入一次：把提示词交给该宿主的 Agent，它会在全局上下文文档写入工作台入口，并公开能力索引。接入和升级都会顺带同步当前项目的全部适用能力；之后到其他项目，复制升级提示词，或对 Agent 说「同步工作台能力」即可。', 'cap-detail'));
             if (!data.access) { return; }
             var rows = element('div', null, 'prompt-caps-hosts');
             data.hosts.forEach(function (host) {

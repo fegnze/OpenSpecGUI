@@ -28,24 +28,6 @@ async function selectItem(registry, id, host, projectId) {
     return items.find(item => item.id === id);
 }
 
-test('归档前同步规范在所选工作树生效，解除最后一个宿主绑定后恢复项目默认', async t => {
-    const { dir, state, registry } = await setup(t);
-    const { readArchivePolicy } = require('../src/main/archive-binding-policy');
-    const userData = path.join(dir, 'user-data');
-    const root = path.join(dir, 'worktree');
-    await fs.mkdir(root);
-    state.project = { id: 'current', rootPath: root };
-    const request = { projectId: 'current', scope: 'project', id: 'archive-synced-specs', version: '1.0.0' };
-    assert.equal((await readArchivePolicy(userData, root)).requireSyncedSpecs, false);
-    for (const host of ['codex', 'claude']) { await apply(registry, { ...request, host, operation: 'bind' }); }
-    assert.equal((await readArchivePolicy(userData, root)).requireSyncedSpecs, true);
-    assert.equal((await readArchivePolicy(userData, path.join(dir, 'other'))).requireSyncedSpecs, false);
-    await apply(registry, { ...request, host: 'codex', operation: 'unbind' });
-    assert.equal((await readArchivePolicy(userData, root)).requireSyncedSpecs, true);
-    await apply(registry, { ...request, host: 'claude', operation: 'unbind' });
-    assert.equal((await readArchivePolicy(userData, root)).requireSyncedSpecs, false);
-});
-
 test('内置能力均可读取，Skill 从同目录取得完整的实际脚本与说明', async t => {
     const { registry } = await setup(t);
     const { items } = await registry.list({ host: 'codex' });
@@ -55,7 +37,6 @@ test('内置能力均可读取，Skill 从同目录取得完整的实际脚本�
         assert.ok(byId.has(id), id);
     }
     assert.equal(byId.has('git-commit'), false);
-    assert.ok(items.some(item => item.kind === 'rule'));
     for (const item of items) {
         assert.equal(item.effectiveVersion, null);
         const version = item.versions[0];
@@ -174,39 +155,6 @@ test('随包升级飞书缺陷 Skill 时，旧运行的协议仅保留在原宿�
     const records = after.records.find(record => record.id === request.id).versions;
     assert.equal(records.find(record => record.version === legacy).digest, old.digest);
     assert.ok((await fs.stat(old.localEntry)).isFile());
-});
-
-test('WTC 提交 Skill 按工程标识和检查命令限制范围，允许目录名不同的工作树', async t => {
-    const { registry: bundledRegistry, state, dir } = await setup(t);
-    const entry = require('../src/capabilities/catalog.json').find(item => item.id === 'git-commit');
-    const catalogRoot = path.join(dir, 'previous-release');
-    const skillDirectory = path.dirname(entry.source);
-    await fs.mkdir(path.join(catalogRoot, 'skills'), { recursive: true });
-    await fs.cp(path.join(bundledRegistry.catalogRoot, skillDirectory), path.join(catalogRoot, skillDirectory), { recursive: true });
-    await fs.writeFile(path.join(catalogRoot, 'catalog.json'), JSON.stringify([{ ...entry, paused: false }]));
-    const registry = new CapabilityRegistry({ userDataPath: path.join(dir, 'user-data'), getActive: () => state.project, catalogRoot });
-    const contents = await readSource(entry.kind, path.join(catalogRoot, entry.source), true);
-    const files = contents.files.map(file => file.path);
-    for (const required of ['scripts/git_commit_helper.js', 'references/sync-recovery.md']) { assert.ok(files.includes(required), required); }
-    await assert.rejects(registry.preview({ operation: 'bind', id: entry.id, host: 'codex', scope: 'global', version: entry.version }), /项目|WorldTourCasino/);
-    const root = path.join(dir, 'WorldTourCasino');
-    await fs.mkdir(root);
-    state.project = { id: 'current', rootPath: root };
-    const { latest } = await selectItem(registry, 'git-commit', 'claude', state.project.id);
-    const binding = { host: 'claude', operation: 'bind', id: 'git-commit', scope: 'project', projectId: 'current', version: latest };
-    await assert.rejects(registry.preview(binding), /项目标识|WorldTourCasino/);
-    const manifest = { name: 'world-tour-casino', scripts: { 'list:openspec': 'fixture' } };
-    await fs.writeFile(path.join(root, 'package.json'), JSON.stringify(manifest));
-    await assert.rejects(registry.preview(binding), /检查脚本|WorldTourCasino/);
-    const worktree = path.join(dir, 'nightly-fix');
-    await fs.mkdir(worktree);
-    state.project = { id: 'current', rootPath: worktree };
-    manifest.scripts['check:openspec'] = 'fixture';
-    await fs.writeFile(path.join(worktree, 'package.json'), JSON.stringify(manifest));
-    await apply(registry, binding);
-    assert.equal((await selectItem(registry, 'git-commit', 'claude', state.project.id)).effectiveVersion, latest);
-    assert.equal(await selectItem(bundledRegistry, 'git-commit', 'claude', state.project.id), undefined);
-    await assert.rejects(bundledRegistry.preview(binding), /能力未收录/);
 });
 
 test('发布目录在工作树及宿主之间相同，先显式绑定才能使用，成员端拒绝增改来源', async t => {

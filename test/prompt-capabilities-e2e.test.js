@@ -39,11 +39,11 @@ test('「Agent 配置」展示本机接入和能力状态矩阵，按记录更�
         // Agent 写入入口区块和记录后，已打开的页面自动按新记录判定。
         var codexContext = path.join(fixture.root, '.codex', 'AGENTS.md');
         await fs.mkdir(path.dirname(codexContext), { recursive: true });
-        await fs.writeFile(codexContext, '# 我的规则\n\n<!-- agent-workbench:workbench-access:begin v=1.0.0 -->\n入口\n<!-- agent-workbench:workbench-access:end -->\n');
+        await fs.writeFile(codexContext, '# 我的规则\n\n<!-- agent-workbench:workbench-access:begin v=1.2.0 -->\n入口\n<!-- agent-workbench:workbench-access:end -->\n');
         await fs.writeFile(path.join(home, 'records', 'codex', recordFileName('workbench-access', { type: 'generic' })), JSON.stringify({
-            schemaVersion: 1, capabilityId: 'workbench-access', capabilityVersion: '1.0.0', digest: 'x', host: 'codex',
+            schemaVersion: 1, capabilityId: 'workbench-access', capabilityVersion: '1.2.0', digest: 'x', host: 'codex',
             scope: { type: 'generic' }, operation: 'access', result: 'achieved',
-            verification: [{ id: 'V1', target: 'T1', passed: true, evidence: '区块首行 v=1.0.0' }],
+            verification: [{ id: 'V1', target: 'T1', passed: true, evidence: '区块首行 v=1.2.0' }],
             placements: [{ type: 'context-block', path: '~/.codex/AGENTS.md', blockId: 'workbench-access' }],
             reportedAt: new Date().toISOString()
         }));
@@ -62,6 +62,18 @@ test('「Agent 配置」展示本机接入和能力状态矩阵，按记录更�
         var copied = await app.evaluate(function (api) { return api.clipboard.readText(); });
         var published = await fs.readFile(path.join(home, 'catalog', pilotId, pilot.version, 'prompts', 'dsh', 'access.md'), 'utf8');
         assert.equal(copied, published);
+        // 本机接入：接入与升级共用同一按钮位，提示词都包含同步当前项目的能力。
+        var codexCard = section.locator('.prompt-caps-access [data-host="codex"]');
+        var claudeCard = section.locator('.prompt-caps-access [data-host="claude"]');
+        assert.equal(await codexCard.locator('[data-prompt-operation="upgrade"]').count(), 1);
+        assert.equal(await codexCard.locator('[data-prompt-operation="access"]').count(), 0);
+        assert.equal(await claudeCard.locator('[data-prompt-operation="access"]').count(), 1);
+        assert.equal(await claudeCard.locator('[data-prompt-operation="upgrade"]').count(), 0);
+        await codexCard.locator('[data-prompt-operation="upgrade"]').click();
+        await section.locator('.prompt-caps-feedback').getByText(/已复制 Codex 的升级提示词/).waitFor();
+        var upgradeText = await app.evaluate(function (api) { return api.clipboard.readText(); });
+        assert.match(upgradeText, /# 同步当前项目的能力/);
+        assert.equal(upgradeText, await fs.readFile(path.join(home, 'catalog', 'workbench-access', '1.2.0', 'prompts', 'codex', 'upgrade.md'), 'utf8'));
         var labels = await section.getByRole('button').allTextContents();
         assert.ok(!labels.some(function (label) { return /一键|检查|安装|迁移/.test(label); }), labels.join(','));
         await page.screenshot({ path: path.join(ui.repositoryRoot, 'artifacts', 'agent-config-prompt-capabilities.png'), fullPage: true }).catch(function () {});

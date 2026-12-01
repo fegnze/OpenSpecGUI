@@ -15,7 +15,10 @@ async function createLegacyRuleCatalog(root) {
     var catalogRoot = path.join(root, 'legacy-rule-catalog');
     var entries = [
         { id: 'task-scope', name: '任务范围', text: '# 保持任务范围\n' },
-        { id: 'verify-changes', name: '变更验证', text: '# 按影响范围验证变更\n' }
+        { id: 'verify-changes', name: '变更验证', text: '# 按影响范围验证变更\n' },
+        // 已迁到提示词模式的规范，保留旧版内容供旧接入方式的回归测试使用。
+        { id: 'portable-paths', name: '可移植的路径', text: "# 仓库文档使用可移植路径\n\n提交到仓库的文本用相对路径指向本工程中的文件。从当前文档或项目根解析路径，并遵守子项目的链接约定。跨仓库引用使用目标仓库名称和仓库内路径，或指向确定版本的仓库链接。个人检出路径留在本机配置中。\n" },
+        { id: 'archive-synced-specs', name: '归档前同步规范', text: "# 归档前同步正式规范\n\n归档前按项目的 OpenSpec 流程同步此提案的全部增量规范，完成严格校验，再核对归档预检结果。此规则作用于当前工作树的桌面归档和受控 Agent 归档入口。\n" }
     ].map(function (item) {
         return { ...item, kind: 'rule', version: '1.0.0', source: 'rules/' + item.id + '.md' };
     });

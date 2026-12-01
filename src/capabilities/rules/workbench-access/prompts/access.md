@@ -18,5 +18,3 @@
 ## 验证
 
 - V1：重新读取 {{host.contextFile}}，确认入口区块恰好出现一次，首行版本为 v={{capability.version}}。把首行原文作为 evidence。
-
-接入完成后，告诉用户可以回到 Agent Workbench 的「Agent 配置」查看需要接入的常驻能力。

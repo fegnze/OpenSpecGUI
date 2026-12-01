@@ -1,31 +1,43 @@
 'use strict';
 
+const fs = require('node:fs');
 const path = require('node:path');
-const { createHash } = require('node:crypto');
-const { readJson } = require('./local-config');
-const hosts = ['codex', 'claude', 'dsh'];
-const id = 'archive-synced-specs';
+const { execFile } = require('node:child_process');
+const { normalizeRepository } = require('../core/capability-declaration');
 
-/** 同一工作树的归档会修改共享规范，两个归档入口读取同一条本机选择。 */
-async function readArchivePolicy(userDataPath, root) {
-    const worktree = createHash('sha256').update(root).digest('hex');
-    const installations = await Promise.all(hosts.map(host =>
-        readJson(path.join(userDataPath, 'agent-installations', worktree, host, id, 'active.json'), null)));
-    for (const [index, record] of installations.entries()) {
-        if (!record) { continue; }
-        if (record.id !== id || record.root !== root || record.host !== hosts[index] ||
-            (record.removed !== true && record.version !== '1.0.0')) {
-            throw new Error('归档规则的本机安装记录无法核验，请在工作台检查接入。');
-        }
-    }
-    if (installations.some(record => record && !record.removed)) { return { requireSyncedSpecs: true }; }
-    const store = await readJson(path.join(userDataPath, 'capabilities', 'registry.json'), null);
-    if (!store || store.schema === 1) { return { requireSyncedSpecs: false }; }
-    if (store.schema !== 2 || !Array.isArray(store.bindings)) { throw new Error('无法核对归档规则，请检查本机能力登记。'); }
-    const selected = store.bindings.filter(entry => entry?.root === root && entry.id === id && !entry.preparedOnly &&
-        hosts.includes(entry.host) && !installations[hosts.indexOf(entry.host)]);
-    if (selected.some(entry => entry.version !== '1.0.0')) { throw new Error('归档规则版本不受支持，请在工作台核对绑定。'); }
-    return { requireSyncedSpecs: selected.length > 0 };
+const id = 'archive-synced-specs';
+const defaultCatalogRoot = path.resolve(__dirname, '../capabilities');
+
+function gitOrigin(root) {
+    return new Promise(resolve => {
+        execFile('git', ['-C', root, 'remote', 'get-url', 'origin'], { timeout: 3000, windowsHide: true },
+            (error, stdout) => resolve(error ? '' : normalizeRepository(String(stdout).trim())));
+    });
+}
+
+/** 读取随包目录中「归档前同步」能力的作用范围；不是 prompt 能力或读不到时返回 null。 */
+function syncScope(catalogRoot) {
+    try {
+        const entries = JSON.parse(fs.readFileSync(path.join(catalogRoot, 'catalog.json'), 'utf8'));
+        const entry = entries.find(item => item.id === id && item.delivery === 'prompt');
+        if (!entry) { return null; }
+        const declaration = JSON.parse(fs.readFileSync(path.join(catalogRoot, entry.source), 'utf8'));
+        return declaration.scope;
+    } catch { return null; }
+}
+
+/**
+ * 归档前是否必须先同步增量规范，由工作台「归档前同步」能力的作用范围决定，
+ * 与成员是否接入这项能力无关。桌面归档与受控 Agent 归档读取同一结果。
+ * 第一个参数为兼容旧调用保留，不再读取用户数据。
+ */
+async function readArchivePolicy(_userDataPath, root, { catalogRoot = defaultCatalogRoot, readOrigin = gitOrigin } = {}) {
+    const scope = syncScope(catalogRoot);
+    if (!scope) { return { requireSyncedSpecs: false }; }
+    if (scope.type === 'generic') { return { requireSyncedSpecs: true }; }
+    const repository = await readOrigin(root);
+    const repositories = (scope.repositories || []).map(normalizeRepository);
+    return { requireSyncedSpecs: Boolean(repository) && repositories.includes(repository) };
 }
 
 module.exports = { readArchivePolicy };

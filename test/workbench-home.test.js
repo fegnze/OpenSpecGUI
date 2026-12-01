@@ -152,3 +152,32 @@ test('工作台版本变化而能力内容不变时，摘要不变但提示词�
     const prompt = await readPublishedPrompt({ home, id: 'alpha-rule', version: '1.0.0', host: 'claude', operation: 'access' });
     assert.ok(prompt.includes('Agent Workbench 1.0.1 生成'));
 });
+test('随包原样文件按原样发布并计入摘要，越界引用被拒绝', async t => {
+    const { catalogRoot, home } = await fixture(t);
+    const skillDir = path.join(catalogRoot, 'rules', 'alpha-rule', 'skill', 'alpha');
+    await fs.mkdir(path.join(skillDir, 'scripts'), { recursive: true });
+    await fs.writeFile(path.join(skillDir, 'SKILL.md'), '---\nname: alpha\n---\n原样保留 {{notAParam}}\n');
+    await fs.writeFile(path.join(skillDir, 'scripts', 'run.mjs'), 'console.log(1)\n');
+    await writeCapability(catalogRoot, 'alpha-rule', '1.0.0', '- 规则 A', { assets: ['skill/alpha'] });
+    await fs.mkdir(path.join(skillDir, 'scripts'), { recursive: true });
+    await fs.writeFile(path.join(skillDir, 'SKILL.md'), '---\nname: alpha\n---\n原样保留 {{notAParam}}\n');
+    await fs.writeFile(path.join(skillDir, 'scripts', 'run.mjs'), 'console.log(1)\n');
+    await publishWorkbenchHome({ catalogRoot, home });
+    const assetRoot = path.join(home, 'catalog', 'alpha-rule', '1.0.0', 'assets', 'skill', 'alpha');
+    assert.equal(await fs.readFile(path.join(assetRoot, 'SKILL.md'), 'utf8'), '---\nname: alpha\n---\n原样保留 {{notAParam}}\n');
+    assert.equal(await fs.readFile(path.join(assetRoot, 'scripts', 'run.mjs'), 'utf8'), 'console.log(1)\n');
+    const digest = async () => JSON.parse(await fs.readFile(path.join(home, 'catalog', 'index.json'), 'utf8')).capabilities[0].digest;
+    const before = await digest();
+    await fs.writeFile(path.join(skillDir, 'scripts', 'run.mjs'), 'console.log(2)\n');
+    await publishWorkbenchHome({ catalogRoot, home });
+    assert.notEqual(await digest(), before);
+    assert.equal(await fs.readFile(path.join(assetRoot, 'scripts', 'run.mjs'), 'utf8'), 'console.log(2)\n');
+    await writeCapability(catalogRoot, 'alpha-rule', '1.0.0', '- 规则 A', { assets: ['../beta-rule'] });
+    await assert.rejects(publishWorkbenchHome({ catalogRoot, home }), /assets/);
+});
+
+test('宿主资料给出用户级 Skills 目录', () => {
+    assert.equal(hosts.codex.skillsDir, '~/.agents/skills');
+    assert.equal(hosts.claude.skillsDir, '~/.claude/skills');
+    assert.equal(hosts.dsh.skillsDir, '~/.agents/skills');
+});

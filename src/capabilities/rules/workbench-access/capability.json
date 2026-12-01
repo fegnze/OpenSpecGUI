@@ -1,9 +1,9 @@
 {
     "id": "workbench-access",
     "name": "Agent Workbench 本机接入",
-    "version": "1.0.0",
+    "version": "1.2.0",
     "kind": "rule",
-    "summary": "在宿主的全局上下文文档写入 Agent Workbench 入口，公开团队能力索引。",
+    "summary": "在宿主的全局上下文文档写入 Agent Workbench 入口，并一次同步当前项目的全部适用能力。",
     "whenToUse": "每个宿主接入一次；入口版本变化时升级。",
     "strength": "resident",
     "scope": {

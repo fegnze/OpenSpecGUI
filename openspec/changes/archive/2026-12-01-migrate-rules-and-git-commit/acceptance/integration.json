@@ -1,0 +1,16 @@
+{
+  "change": "migrate-rules-and-git-commit",
+  "task": "4.2",
+  "recordedAt": "2026-12-01T20:25:00+08:00",
+  "workbenchVersion": "0.9.4",
+  "project": "WorldTourCasino（github.com/luckyzen/worldtourcasino）",
+  "result": "通过本机入口升级提示词中的同步一次完成；「能力」页面显示 WTC 提交与推送（按需）、可移植的路径（常驻，通用）、归档前同步规范（常驻）在 Codex、Claude Code、DeepSeek Harness 均为已达成",
+  "evidence": [
+    "「Agent 配置」页面截图：三项能力 × 三个宿主均为「已达成」，版本 2.0.0",
+    "DeepSeek Harness 的 ~/.dsh/AGENTS.md 已包含 portable-paths 与 archive-synced-specs 的 2.0.0 区块"
+  ],
+  "notShown": [
+    "工作树旧路径检查 Hook 与旧规则区块的清理结果（截图未体现）",
+    "非 WTC 仓库只处理通用能力（未提供截图）"
+  ]
+}

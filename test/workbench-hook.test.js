@@ -40,7 +40,7 @@ async function fixture(t) {
     const legacyCatalogRoot = await createLegacyRuleCatalog(dir);
 
     async function bind(projectId, host, id, historicalVersion) {
-        const catalogRoot = ['task-scope', 'verify-changes'].includes(id) ? legacyCatalogRoot : undefined;
+        const catalogRoot = ['task-scope', 'verify-changes', 'portable-paths', 'archive-synced-specs'].includes(id) ? legacyCatalogRoot : undefined;
         const registry = new CapabilityRegistry({ userDataPath: userData, catalogRoot, getActive: () => projects.find(p => p.id === projectId) });
         const { planId } = await registry.preview({ operation: 'bind', id, version: historicalVersion, host, scope: 'project', projectId },
             { historical: Boolean(historicalVersion) });

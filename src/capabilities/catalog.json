@@ -129,15 +129,12 @@
   {
     "id": "git-commit",
     "kind": "skill",
-    "paused": true,
     "name": "WTC 提交与推送",
     "description": "检查已收口的改动，按 WTC 路径和提交规则暂存、提交并推送。",
-    "version": "1.0.0",
-    "source": "skills/git-commit/SKILL.md",
+    "version": "2.0.0",
+    "source": "skills/git-commit/capability.json",
     "origin": "LuckyZen/WorldTourCasino@cdc79728e92 · .claude/skills/git-commit",
-    "scopeHint": "仅限 WorldTourCasino 仓库及其工作树。",
-    "digest": "e10f1ca390e981599b2ae1d24457cc9d1b37c425ace7a177846c5ba671ac8f0f",
-    "delivery": "legacy"
+    "delivery": "prompt"
   },
   {
     "id": "cv-test1",
@@ -227,12 +224,10 @@
     "kind": "rule",
     "name": "可移植的路径",
     "description": "仓库内文件与跨工程引用使用团队成员都能定位的路径。",
-    "version": "1.0.0",
-    "source": "rules/portable-paths.md",
+    "version": "2.0.0",
+    "source": "rules/portable-paths/capability.json",
     "origin": "LuckyZen/WorldTourCasino@15d8e24b4fc · AGENTS.md（通用原则改写）",
-    "scopeHint": "可独立启用，适用于多个项目。",
-    "digest": "eed022206f72c9ea80ffcca8557c99a2785d3e747585acff5a1e5086eb451d07",
-    "delivery": "legacy"
+    "delivery": "prompt"
   },
   {
     "id": "openspec-driven-development",
@@ -249,19 +244,17 @@
     "kind": "rule",
     "name": "归档前同步规范",
     "description": "要求先将提案的增量规范同步到正式规范，再执行归档。",
-    "version": "1.0.0",
-    "source": "rules/archive-synced-specs.md",
+    "version": "2.0.0",
+    "source": "rules/archive-synced-specs/capability.json",
     "origin": "团队 OpenSpec 归档规范",
-    "scopeHint": "任一宿主绑定后，桌面与 Agent 的受控归档都会检查当前工作树。",
-    "digest": "7147d2873b64a3ee7251f3f21370190e58f50323f10aad7cc36598795fde3fd1",
-    "delivery": "legacy"
+    "delivery": "prompt"
   },
   {
     "id": "workbench-access",
     "kind": "rule",
     "name": "Agent Workbench 本机接入",
-    "description": "在宿主的全局上下文文档写入 Agent Workbench 入口，公开团队能力索引。",
-    "version": "1.0.0",
+    "description": "在宿主的全局上下文文档写入 Agent Workbench 入口，并一次同步当前项目的全部适用能力。",
+    "version": "1.2.0",
     "source": "rules/workbench-access/capability.json",
     "origin": "Agent Workbench",
     "delivery": "prompt"

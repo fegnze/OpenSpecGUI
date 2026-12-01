@@ -73,6 +73,10 @@ function validateDeclaration(declaration, { hosts, files = {} } = {}) {
     else if (scope.type === 'repository' && (!Array.isArray(scope.repositories) || !scope.repositories.length ||
         scope.repositories.some(repo => !normalizeRepository(repo)))) { add('绑定仓库的能力必须列出仓库标识'); }
     if (declaration.params !== undefined && !isObject(declaration.params)) { add('params 必须是对象'); }
+    if (declaration.assets !== undefined && (!Array.isArray(declaration.assets) ||
+        declaration.assets.some(item => !nonEmpty(item) || path.isAbsolute(item) || item.split(/[\\/]/).includes('..')))) {
+        add('assets 必须是能力目录内的相对路径列表');
+    }
     if (declaration.legacyBlockPrefix !== undefined && !/^agent-workbench:[a-z0-9:-]+$/.test(declaration.legacyBlockPrefix)) {
         add('legacyBlockPrefix 格式不正确');
     }
@@ -194,6 +198,18 @@ function findConflicts(declarations) {
     return conflicts;
 }
 
+/** 递归读取文件或目录，返回 { 相对路径: Buffer }，路径分隔符统一为 /。 */
+async function readTree(target, relative) {
+    const stat = await fs.stat(target);
+    if (stat.isFile()) { return { [relative.split(path.sep).join('/')]: await fs.readFile(target) }; }
+    const result = {};
+    for (const name of (await fs.readdir(target)).sort()) {
+        if (name === '.DS_Store') { continue; }
+        Object.assign(result, await readTree(path.join(target, name), path.join(relative, name)));
+    }
+    return result;
+}
+
 async function readHosts(catalogRoot) {
     return JSON.parse(await fs.readFile(path.join(catalogRoot, 'hosts.json'), 'utf8'));
 }
@@ -217,10 +233,17 @@ async function loadPromptCapabilities(catalogRoot) {
             if (!file.startsWith(directory + path.sep)) { problems.push(entry.id + '：引用超出能力目录 ' + reference); continue; }
             files[reference] = await fs.readFile(file, 'utf8');
         }
+        const assets = {};
+        for (const reference of Array.isArray(declaration.assets) ? declaration.assets.filter(nonEmpty) : []) {
+            const target = path.resolve(directory, reference);
+            if (!target.startsWith(directory + path.sep)) { problems.push(entry.id + '：assets 超出能力目录 ' + reference); continue; }
+            try { Object.assign(assets, await readTree(target, path.relative(directory, target))); }
+            catch { problems.push(entry.id + '：找不到 assets ' + reference); }
+        }
         const errors = validateDeclaration(declaration, { hosts, files });
         if (declaration.id !== entry.id || declaration.version !== entry.version) { errors.push('catalog.json 中的 id 或版本与声明不一致'); }
         problems.push(...errors.map(message => entry.id + '：' + message));
-        capabilities.push({ declaration, files, directory });
+        capabilities.push({ declaration, files, assets, directory });
     }
     problems.push(...findConflicts(capabilities.map(item => item.declaration)));
     if (problems.length) {

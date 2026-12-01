@@ -148,6 +148,7 @@ test('IPC 只接受能力 ID、宿主和操作，拒绝伪造路径和不受信�
     assert.throws(() => handlers.get('prompt-capabilities:detail')(event, { id: '../../x' }), /格式无效/);
     assert.throws(() => handlers.get('prompt-capabilities:prompt')(event, { id: pilot.id, host: 'zsh', operation: 'access' }), /格式无效/);
     assert.throws(() => handlers.get('prompt-capabilities:list')({ sender: {} }, {}), /来源无效/);
+    assert.equal(handlers.has('prompt-capabilities:copy-sync'), false);
     const result = await handlers.get('prompt-capabilities:copy')(event, { id: pilot.id, host: 'claude', operation: 'access' });
     assert.equal(result.ok, true);
     assert.equal(copied, (await service.prompt({ id: pilot.id, host: 'claude', operation: 'access' })).text);

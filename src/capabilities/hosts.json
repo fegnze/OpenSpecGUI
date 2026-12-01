@@ -9,7 +9,8 @@
             "UserPromptSubmit",
             "Stop"
         ],
-        "configDir": "~/.codex"
+        "configDir": "~/.codex",
+        "skillsDir": "~/.agents/skills"
     },
     "claude": {
         "name": "Claude Code",
@@ -21,12 +22,14 @@
             "UserPromptSubmit",
             "Stop"
         ],
-        "configDir": "~/.claude"
+        "configDir": "~/.claude",
+        "skillsDir": "~/.claude/skills"
     },
     "dsh": {
         "name": "DeepSeek Harness",
         "contextFile": "~/.dsh/AGENTS.md",
         "hooks": [],
-        "configDir": "~/.dsh"
+        "configDir": "~/.dsh",
+        "skillsDir": "~/.agents/skills"
     }
 }

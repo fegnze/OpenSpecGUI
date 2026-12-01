@@ -1,0 +1,58 @@
+{
+    "id": "archive-synced-specs",
+    "name": "归档前同步规范",
+    "version": "2.0.0",
+    "kind": "rule",
+    "summary": "要求先将提案的增量规范同步到正式规范，再执行归档。",
+    "whenToUse": "在适用仓库中归档 OpenSpec Change 时。",
+    "strength": "resident",
+    "scope": {
+        "type": "repository",
+        "repositories": [
+            "github.com/luckyzen/worldtourcasino"
+        ]
+    },
+    "params": {},
+    "targetStates": [
+        {
+            "id": "T1",
+            "description": "宿主全局上下文文档包含本规范当前版本的区块，且只出现一次。"
+        },
+        {
+            "id": "T2",
+            "description": "适用仓库的工作树中没有 Agent Workbench 旧接入方式写入的本规范区块。"
+        }
+    ],
+    "verification": [
+        {
+            "id": "V1",
+            "target": "T1",
+            "description": "全局上下文文档中本规范的区块恰好出现一次，首行版本与本次版本一致。",
+            "probe": {
+                "type": "block"
+            }
+        },
+        {
+            "id": "V2",
+            "target": "T2",
+            "description": "工作树的项目上下文文件中没有 agent-workbench:rule:archive-synced-specs 旧区块；不在工作树中时写明未检查的原因。"
+        }
+    ],
+    "prompts": {
+        "access": "prompts/access.md",
+        "upgrade": "prompts/upgrade.md",
+        "remove": "prompts/remove.md"
+    },
+    "block": "block.md",
+    "hosts": {
+        "codex": {
+            "type": "context-block"
+        },
+        "claude": {
+            "type": "context-block"
+        },
+        "dsh": {
+            "type": "context-block"
+        }
+    }
+}

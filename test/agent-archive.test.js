@@ -10,8 +10,6 @@ const { CapabilityRegistry } = require('../src/main/capability-registry');
 const { ChangeArchiveService } = require('../src/main/change-archive-service');
 const { readArchivePolicy } = require('../src/main/archive-binding-policy');
 const { createArchiveFixture } = require('./archive-fixture');
-const { createHash } = require('node:crypto');
-const { planArchiveRuntime, archiveRuntimeEntry } = require('../src/main/installed-archive-plan');
 const { createLegacyRuleCatalog } = require('./fixtures');
 
 async function setup(t, options) {
@@ -64,58 +62,18 @@ test('同一工作树的桌面和稳定 Agent 入口给出相同预检，写入�
     assert.equal(f.invoke(['--archive', 'preflight', f.changeId], f.base).result.code, 'ARCHIVE_PROJECT_MISSING');
 });
 
-test('工作树启用同步规则后，桌面及 Agent 预检均阻止尚未同步的规范', async t => {
+test('仓库在「归档前同步」能力的作用范围内时，桌面及 Agent 预检均阻止尚未同步的规范', async t => {
     const f = await setup(t);
     const service = new ChangeArchiveService({ cliOptions: { command: f.cli }, recoveryDirectory: f.recoveryDirectory,
         getArchivePolicy: root => readArchivePolicy(f.userDataPath, root) });
     const request = { projectId: f.project.id, revision: 1, root: f.root, changeId: f.changeId };
-    const registry = new CapabilityRegistry({ userDataPath: f.userDataPath, getActive: () => f.project });
-    const { planId } = await registry.preview({ operation: 'bind', id: 'archive-synced-specs', version: '1.0.0',
-        host: 'dsh', scope: 'project', projectId: f.project.id });
-    await registry.apply({ planId, projectId: f.project.id });
+    // 无需任何成员绑定：仓库标识在能力作用范围内即要求先同步。
+    assert.equal(spawnSync('/usr/bin/git', ['init', '-q'], { cwd: f.root }).status, 0);
+    assert.equal(spawnSync('/usr/bin/git', ['remote', 'add', 'origin', 'git@github.com:LuckyZen/WorldTourCasino.git'], { cwd: f.root }).status, 0);
     const agent = f.invoke(['--archive', 'preflight', f.changeId]);
     assert.equal(agent.status, 1);
     await assert.rejects(service.prepare(request), { code: agent.result.code, message: agent.result.message });
     assert.equal(await fs.readFile(path.join(f.root, 'openspec/specs/example/spec.md'), 'utf8'), f.main);
-});
-
-test('宿主的独立归档快照在标准 Node 中保留正式规范及工作树边界检查', async t => {
-    const f = await createArchiveFixture();
-    t.after(f.cleanup);
-    assert.equal(spawnSync('/usr/bin/git', ['init', '-q'], { cwd: f.root }).status, 0);
-    const userDataPath = path.join(f.base, 'independent');
-    const directory = path.join(userDataPath, 'archive-capability', 'revision');
-    const id = 'archive-synced-specs';
-    const ctx = { root: f.root, host: 'codex', projectId: 'fixture' };
-    const planned = await planArchiveRuntime({ id, ctx, userDataPath, command: f.cli });
-    await planned.stage({ directory });
-    const file = path.join(directory, 'snapshot.json');
-    const activeFile = path.join(path.dirname(directory), 'active.json');
-    const configRevision = createHash('sha256').update(JSON.stringify(planned.config)).digest('hex');
-    const state = { id, root: ctx.root, host: ctx.host, revision: 'revision', configRevision, snapshotFile: file };
-    await fs.writeFile(file, JSON.stringify({ ...state, schema: 1, activeFile, config: planned.config }), { mode: 0o600 });
-    await fs.writeFile(activeFile, JSON.stringify(state), { mode: 0o600 });
-    const invoke = (...args) => {
-        const cwd = args.pop();
-        const result = spawnSync(process.execPath, [path.join(directory, archiveRuntimeEntry), file, ...args], {
-            cwd, encoding: 'utf8', timeout: 20000, env: { PATH: '/usr/bin:/bin', OPENSPEC_GUI_CLI: '/nonexistent/other-cli' }
-        });
-        assert.ifError(result.error);
-        return { status: result.status, body: JSON.parse(result.stdout) };
-    };
-    assert.equal(invoke('preflight', f.changeId, f.root).body.code, 'ARCHIVE_SYNC_REQUIRED');
-    assert.equal(invoke('preflight', f.changeId, f.base).status, 1);
-    const spec = 'openspec/specs/example/spec.md';
-    const delta = await fs.readFile(path.join(f.root, f.source, 'specs/example/spec.md'), 'utf8');
-    await f.write(spec, f.main + '\n' + delta.replace('## ADDED Requirements', '').trim() + '\n');
-    const preview = invoke('preflight', f.changeId, path.join(f.root, 'openspec'));
-    assert.equal(preview.status, 0, preview.body.message);
-    assert.equal(preview.body.status, 'ready');
-    const commit = invoke('commit', f.changeId, '--review', preview.body.reviewFingerprint, f.root);
-    assert.equal(commit.status, 0, commit.body.message);
-    assert.equal(commit.body.status, 'archived');
-    await fs.writeFile(activeFile, JSON.stringify({ ...state, revision: 'updated' }));
-    assert.match(invoke('preflight', f.changeId, f.root).body.message, /更新或解除/);
 });
 
 test('Agent 确认时只在快照中调用 CLI archive，并通过工作台事务提交', async t => {

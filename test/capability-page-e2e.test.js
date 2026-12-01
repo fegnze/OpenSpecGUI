@@ -154,7 +154,8 @@ test('Electron 在详情页配置未接入能力，并共用工作树的飞书�
             return (await window.openSpecGUI.agentInstall.inspect({ projectId: projects.activeProjectId, host: 'codex' })).entries;
         });
         assert.ok(!installationEntries.some(function (item) { return item.id === 'git-commit'; }));
-        assert.equal(await fs.readFile(path.join(priorSkillRoot, 'active.json'), 'utf8'), priorRecord);
+        // git-commit 已迁到提示词模式，启动时清除它在旧安装台账中的记录。
+        await assert.rejects(fs.stat(path.join(priorSkillRoot, 'active.json')), { code: 'ENOENT' });
         await categoryTab('Skills').press('ArrowLeft');
         assert.equal(await categoryTab('基础规范').getAttribute('aria-selected'), 'true');
         assert.equal(await categoryTab('基础规范').evaluate(function (node) { return node === document.activeElement; }), true);
@@ -164,7 +165,10 @@ test('Electron 在详情页配置未接入能力，并共用工作树的飞书�
         var promptRow = area.locator('.prompt-caps [data-prompt-capability-id="openspec-driven-development"]');
         await promptRow.waitFor();
         assert.equal(await promptRow.locator('[data-prompt-status]').count(), 3);
-        assert.equal(await ruleTab.locator('.cap-legacy-badge').first().textContent(), '旧接入方式');
+        for (var migrated of ['portable-paths', 'archive-synced-specs', 'git-commit']) {
+            await area.locator('.prompt-caps [data-prompt-capability-id="' + migrated + '"]').waitFor();
+        }
+        assert.equal(await ruleTab.locator('tbody tr').count(), 0);
         assert.equal(await ruleTab.locator('[data-capability-id="task-scope"], [data-capability-id="verify-changes"]').count(), 0);
         assert.equal(await table.locator('[data-capability-id="personal-rule"]').count(), 0);
         assert.equal(await area.locator('.cap-recovery').getAttribute('open'), null);
@@ -172,6 +176,8 @@ test('Electron 在详情页配置未接入能力，并共用工作树的飞书�
         var backup = await area.getByLabel('原始备份路径').inputValue();
         assert.deepEqual(JSON.parse(await fs.readFile(backup, 'utf8')), legacy);
         await area.getByText('旧版记录', { exact: true }).click();
+        await selectCategory('Tools');
+        assert.equal(await table.locator('.cap-legacy-badge').first().textContent(), '旧接入方式');
         await table.locator('.cap-item-link').first().focus();
         await page.keyboard.press('ArrowDown');
         await page.keyboard.press('Enter');

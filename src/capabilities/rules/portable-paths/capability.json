@@ -1,0 +1,55 @@
+{
+    "id": "portable-paths",
+    "name": "可移植的路径",
+    "version": "2.0.0",
+    "kind": "rule",
+    "summary": "仓库内文件与跨工程引用使用团队成员都能定位的路径。",
+    "whenToUse": "在任何仓库中编写或修改会提交的文档、配置和代码注释时。",
+    "strength": "resident",
+    "scope": {
+        "type": "generic"
+    },
+    "params": {},
+    "targetStates": [
+        {
+            "id": "T1",
+            "description": "宿主全局上下文文档包含本规范当前版本的区块，且只出现一次。"
+        },
+        {
+            "id": "T2",
+            "description": "当前工作树中没有 Agent Workbench 旧接入方式登记的路径检查 Hook 和旧规范区块。"
+        }
+    ],
+    "verification": [
+        {
+            "id": "V1",
+            "target": "T1",
+            "description": "全局上下文文档中本规范的区块恰好出现一次，首行版本与本次版本一致。",
+            "probe": {
+                "type": "block"
+            }
+        },
+        {
+            "id": "V2",
+            "target": "T2",
+            "description": "工作树的 .codex/hooks.json、.claude/settings.local.json 中没有 statusMessage 为「Agent Workbench · 可移植路径」的处理程序，项目上下文文件中没有旧区块；不在工作树中时写明未检查的原因。"
+        }
+    ],
+    "prompts": {
+        "access": "prompts/access.md",
+        "upgrade": "prompts/upgrade.md",
+        "remove": "prompts/remove.md"
+    },
+    "block": "block.md",
+    "hosts": {
+        "codex": {
+            "type": "context-block"
+        },
+        "claude": {
+            "type": "context-block"
+        },
+        "dsh": {
+            "type": "context-block"
+        }
+    }
+}
