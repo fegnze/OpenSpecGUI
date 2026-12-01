@@ -36,7 +36,8 @@ function useBundledVersion(binding, version) {
 }
 
 class CapabilityRegistry {
-    constructor({ userDataPath, getActive, prepareOnly = false, catalogRoot = path.resolve(__dirname, '../capabilities') }) {
+    constructor({ userDataPath, getActive, prepareOnly = false,
+        catalogRoot = process.env.OPENSPEC_GUI_LEGACY_CATALOG ? path.resolve(process.env.OPENSPEC_GUI_LEGACY_CATALOG) : path.resolve(__dirname, '../capabilities') }) {
         this.root = path.join(userDataPath, 'capabilities');
         this.file = path.join(this.root, 'registry.json');
         this.catalogRoot = catalogRoot;

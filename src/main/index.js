@@ -267,7 +267,7 @@ if (!app.requestSingleInstanceLock()) {
         }
         try {
             var promptIds = require('../capabilities/catalog.json')
-                .filter(function (entry) { return entry.delivery === 'prompt'; })
+                .filter(function (entry) { return entry.delivery === 'prompt' && !entry.keepInstallations; })
                 .map(function (entry) { return entry.id; });
             await agentInstallation.purgeCapabilities(promptIds);
         } catch (error) { console.error('无法清理已迁移能力的旧安装记录', error.message); }

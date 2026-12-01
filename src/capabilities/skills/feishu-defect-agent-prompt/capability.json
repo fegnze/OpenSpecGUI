@@ -1,0 +1,178 @@
+{
+    "id": "feishu-defect-agent",
+    "name": "飞书缺陷 Agent",
+    "version": "2.0.0",
+    "kind": "skill",
+    "summary": "从飞书项目获取缺陷，按本轮选择排查或修复并逐条回写结果。",
+    "whenToUse": "在 WorldTourCasino 中，用户要求处理、排查或修复飞书缺陷，提供飞书项目缺陷或视图链接，或要求继续、恢复缺陷任务时。",
+    "strength": "on-demand",
+    "scope": {
+        "type": "repository",
+        "repositories": [
+            "github.com/luckyzen/worldtourcasino"
+        ]
+    },
+    "params": {
+        "skillVersion": "1.6.13",
+        "serverName": "workbench-feishu-defect-agent"
+    },
+    "assets": [
+        "team-binding.json"
+    ],
+    "bundle": [
+        {
+            "from": "capabilities/skills/feishu-defect-agent-1.6.13",
+            "to": "skill/feishu-defect-agent"
+        },
+        {
+            "from": "main/installed-capability-runtime.cjs",
+            "to": "kit/installed-capability-runtime.cjs"
+        },
+        {
+            "from": "main/installed-defect-startup.cjs",
+            "to": "kit/installed-defect-startup.cjs"
+        },
+        {
+            "from": "main/installed-credential-vault.cjs",
+            "to": "kit/installed-credential-vault.cjs"
+        },
+        {
+            "from": "main/local-config.js",
+            "to": "kit/local-config.js"
+        },
+        {
+            "from": "main/document-connections.js",
+            "to": "kit/document-connections.js"
+        },
+        {
+            "from": "main/team-capability-defaults.js",
+            "to": "kit/team-capability-defaults.js"
+        },
+        {
+            "from": "main/document-oauth-loopback.js",
+            "to": "kit/document-oauth-loopback.js"
+        },
+        {
+            "from": "main/feishu-document-tools.js",
+            "to": "kit/feishu-document-tools.js"
+        },
+        {
+            "from": "main/feishu-wiki-tools.js",
+            "to": "kit/feishu-wiki-tools.js"
+        },
+        {
+            "from": "main/google-drive-tools.js",
+            "to": "kit/google-drive-tools.js"
+        },
+        {
+            "from": "main/google-drive-content-tools.js",
+            "to": "kit/google-drive-content-tools.js"
+        },
+        {
+            "from": "main/google-docs-tools.js",
+            "to": "kit/google-docs-tools.js"
+        },
+        {
+            "from": "main/defect-notification-request.js",
+            "to": "kit/defect-notification-request.js"
+        },
+        {
+            "from": "main/defect-notifications.js",
+            "to": "kit/defect-notifications.js"
+        },
+        {
+            "from": "main/feishu-defect-team-defaults.js",
+            "to": "kit/feishu-defect-team-defaults.js"
+        },
+        {
+            "from": "main/installed-dsh-bridge.cjs",
+            "to": "kit/installed-dsh-bridge.cjs"
+        },
+        {
+            "from": "main/workbench-hook.cjs",
+            "to": "kit/workbench-hook.cjs"
+        },
+        {
+            "from": "main/installed-skill-command.cjs",
+            "to": "kit/installed-skill-command.cjs"
+        },
+        {
+            "from": "main/feishu-defect-setup.cjs",
+            "to": "kit/feishu-defect-setup.cjs"
+        },
+        {
+            "from": "main/feishu-defect-launcher.cjs",
+            "to": "kit/feishu-defect-launcher.cjs"
+        },
+        {
+            "from": "main/dsh-plugin/index.mjs",
+            "to": "kit/index.mjs"
+        },
+        {
+            "from": "capabilities/feishu-recipient-mapping.json",
+            "to": "kit/feishu-recipient-mapping.json",
+            "optional": true
+        }
+    ],
+    "targetStates": [
+        {
+            "id": "T1",
+            "description": "当前工作树为本宿主生成了飞书缺陷 Skill 1.6.13 的独立安装，项目绑定、飞书项目账号、消息应用凭据和收件人映射均已核验。"
+        },
+        {
+            "id": "T2",
+            "description": "本宿主已登记飞书缺陷启动工具（Codex、Claude Code 为项目级 MCP，DeepSeek Harness 为本机插件）。"
+        },
+        {
+            "id": "T3",
+            "description": "Codex、Claude Code 的用户级 Skills 目录中有飞书缺陷 Skill；工作树中没有旧接入方式复制的 Skill 副本。"
+        }
+    ],
+    "verification": [
+        {
+            "id": "V1",
+            "target": "T1",
+            "description": "setup install 输出 ok:true，含版本、revision 和飞书项目账号。"
+        },
+        {
+            "id": "V2",
+            "target": "T2",
+            "description": "Codex：工作树 .codex/config.toml 含 [mcp_servers.workbench-feishu-defect-agent]；Claude Code：claude mcp get workbench-feishu-defect-agent 可见；DeepSeek Harness：cordis.patch.yml 含 openspec-gui-workbench。"
+        },
+        {
+            "id": "V3",
+            "target": "T3",
+            "description": "Skills 目录中的 feishu-defect-agent/SKILL.md 存在（DeepSeek Harness 通过插件提供，不检查）；setup 输出的 cleaned 列出已清理的旧副本。",
+            "hosts": [
+                "codex",
+                "claude"
+            ],
+            "probe": {
+                "type": "file-exists",
+                "path": "{{host.skillsDir}}/feishu-defect-agent/SKILL.md"
+            }
+        }
+    ],
+    "prompts": {
+        "access": "prompts/access.md",
+        "upgrade": "prompts/upgrade.md",
+        "remove": "prompts/remove.md"
+    },
+    "hosts": {
+        "codex": {
+            "type": "skill-dir",
+            "check": "工作树 `.codex/config.toml` 中有 `[mcp_servers.workbench-feishu-defect-agent]`，args 指向 setup 输出的 snapshot。",
+            "skillCheck": "`~/.agents/skills/feishu-defect-agent/SKILL.md` 存在，并列出 setup 输出的 cleaned。"
+        },
+        "claude": {
+            "type": "skill-dir",
+            "check": "在工作树中运行 `claude mcp get workbench-feishu-defect-agent`，作用范围为 local。",
+            "skillCheck": "`~/.claude/skills/feishu-defect-agent/SKILL.md` 存在，并列出 setup 输出的 cleaned。"
+        },
+        "dsh": {
+            "type": "skill-dir",
+            "check": "~/.dsh/profiles/desktop/cordis.patch.yml 中有 `openspec-gui-workbench` 插件条目；setup 输出 restartRequired 为 true 时提醒用户重启 DeepSeek Harness。",
+            "skillCheck": "DeepSeek Harness 通过插件提供启动工具，列出 setup 输出的 cleaned 即可。"
+        }
+    }
+}

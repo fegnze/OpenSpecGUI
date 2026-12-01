@@ -9,7 +9,7 @@ test('能力绑定保留输入，独立于 OpenSpec 的延迟错误、刷新和�
     var fixture = await createUiFixture();
     var launched;
     try {
-        launched = await ui.launchWorkbench(fixture);
+        launched = await ui.launchWorkbench(fixture, { legacyCatalog: true });
         var page = launched.page;
         var app = launched.electronApp;
         page.setDefaultTimeout(8000);

@@ -77,6 +77,11 @@ function validateDeclaration(declaration, { hosts, files = {} } = {}) {
         declaration.assets.some(item => !nonEmpty(item) || path.isAbsolute(item) || item.split(/[\\/]/).includes('..')))) {
         add('assets 必须是能力目录内的相对路径列表');
     }
+    if (declaration.bundle !== undefined && (!Array.isArray(declaration.bundle) || declaration.bundle.some(item =>
+        !isObject(item) || !/^(main|capabilities)\/[A-Za-z0-9._/-]+$/.test(item.from || '') || item.from.split('/').includes('..') ||
+        !/^[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+)*$/.test(item.to || '') || item.to.split('/').includes('..')))) {
+        add('bundle 每项需要位于应用源码 main/ 或 capabilities/ 下的 from，以及资源目录内的 to');
+    }
     if (declaration.legacyBlockPrefix !== undefined && !/^agent-workbench:[a-z0-9:-]+$/.test(declaration.legacyBlockPrefix)) {
         add('legacyBlockPrefix 格式不正确');
     }
@@ -239,6 +244,17 @@ async function loadPromptCapabilities(catalogRoot) {
             if (!target.startsWith(directory + path.sep)) { problems.push(entry.id + '：assets 超出能力目录 ' + reference); continue; }
             try { Object.assign(assets, await readTree(target, path.relative(directory, target))); }
             catch { problems.push(entry.id + '：找不到 assets ' + reference); }
+        }
+        const sourceRoot = path.dirname(catalogRoot);
+        for (const item of Array.isArray(declaration.bundle) ? declaration.bundle : []) {
+            const from = path.resolve(sourceRoot, item.from || '');
+            if (!from.startsWith(sourceRoot + path.sep)) { problems.push(entry.id + '：bundle 超出应用源码 ' + item.from); continue; }
+            try {
+                const tree = await readTree(from, '');
+                for (const [name, content] of Object.entries(tree)) {
+                    assets[name ? item.to + '/' + name : item.to] = content;
+                }
+            } catch { if (!item.optional) { problems.push(entry.id + '：找不到 bundle ' + item.from); } }
         }
         const errors = validateDeclaration(declaration, { hosts, files });
         if (declaration.id !== entry.id || declaration.version !== entry.version) { errors.push('catalog.json 中的 id 或版本与声明不一致'); }

@@ -1,0 +1,16 @@
+{
+  "change": "migrate-feishu-defect-agent",
+  "task": "2.2",
+  "recordedAt": "2026-12-01T14:06:37.179Z",
+  "workbenchVersion": "0.9.8",
+  "results": {
+    "dsh": "setup install 沿用已有消息应用凭据与收件人映射，无需成员输入；新安装 doctor 返回 ready:true（账号赵恒）；DSH 插件条目已存在；清理了工作树 .agents/.codex/.dsh 旧 Skill 副本与 info/exclude 区块",
+    "claude": "安装 ok，workbench-feishu-defect-agent 以 local 范围登记且 Connected，~/.claude/skills/feishu-defect-agent 就位",
+    "codex": "安装 ok，工作树 .codex/config.toml 登记启动工具；直接以 MCP 启动该登记，tools/list 返回 workbench_feishu_defect_prepare"
+  },
+  "findings": [
+    "首次实测发现安装工具给 Meegle 的搜索路径缺少系统目录导致 CLI_ERROR，已改为与旧版一致的目录列表并重新验证"
+  ],
+  "status": "工作台状态服务：本机接入与全部 8 项能力在三个宿主均为 achieved",
+  "runs": "运行记录目录 feishu-defect-runs/<工作树>/<宿主> 保持不变，原任务可继续"
+}

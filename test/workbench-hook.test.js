@@ -1,6 +1,14 @@
 'use strict';
 
 const test = require('node:test');
+const os_ = require('node:os');
+const { createLegacyCatalogCopy: legacyCopy } = require('./fixtures');
+// 旧接入方式的回归测试：用恢复了旧条目的目录副本作为默认能力目录。
+test.before(async () => {
+    const dir = await require('node:fs/promises').mkdtemp(require('node:path').join(os_.tmpdir(), 'legacy-catalog-'));
+    process.env.OPENSPEC_GUI_LEGACY_CATALOG = await legacyCopy(dir);
+});
+test.after(() => { delete process.env.OPENSPEC_GUI_LEGACY_CATALOG; });
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const os = require('node:os');
