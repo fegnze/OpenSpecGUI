@@ -1,0 +1,105 @@
+{
+    "id": "feishu",
+    "name": "飞书文档",
+    "version": "4.0.0",
+    "kind": "tool",
+    "summary": "用飞书官方 CLI 读写飞书文档、知识库和评论。",
+    "whenToUse": "用户要读取、创建、修改或评论飞书文档 / 知识库节点，或给出 feishu.cn 链接时。",
+    "strength": "on-demand",
+    "scope": {
+        "type": "generic"
+    },
+    "params": {},
+    "targetStates": [
+        {
+            "id": "T1",
+            "description": "本机已安装 lark-cli（@larksuite/cli），可在终端运行。"
+        },
+        {
+            "id": "T2",
+            "description": "lark-cli 的用户身份已授权，可以读取文档。"
+        },
+        {
+            "id": "T3",
+            "description": "官方 Skills（lark-shared、lark-doc、lark-wiki、lark-drive）已全局安装，且出现在本宿主的 Skills 目录中。"
+        },
+        {
+            "id": "T4",
+            "description": "工作树和宿主中没有 Agent Workbench 旧接入方式登记的同类 MCP 工具。"
+        }
+    ],
+    "verification": [
+        {
+            "id": "V1",
+            "target": "T1",
+            "description": "lark-cli 输出版本号。",
+            "probe": {
+                "type": "command-version",
+                "command": "lark-cli",
+                "expect": "*"
+            }
+        },
+        {
+            "id": "V2",
+            "target": "T2",
+            "description": "`lark-cli auth status` 中 identities.user.available 为 true（写明 userName，不写令牌）。"
+        },
+        {
+            "id": "V3",
+            "target": "T3",
+            "description": "宿主 Skills 目录中的 lark-shared/SKILL.md 存在。",
+            "probe": {
+                "type": "file-exists",
+                "path": "{{host.skillsDir}}/lark-shared/SKILL.md"
+            }
+        },
+        {
+            "id": "V4",
+            "target": "T3",
+            "description": "宿主 Skills 目录中的 lark-doc/SKILL.md 存在。",
+            "probe": {
+                "type": "file-exists",
+                "path": "{{host.skillsDir}}/lark-doc/SKILL.md"
+            }
+        },
+        {
+            "id": "V5",
+            "target": "T3",
+            "description": "宿主 Skills 目录中的 lark-wiki/SKILL.md 存在。",
+            "probe": {
+                "type": "file-exists",
+                "path": "{{host.skillsDir}}/lark-wiki/SKILL.md"
+            }
+        },
+        {
+            "id": "V6",
+            "target": "T3",
+            "description": "宿主 Skills 目录中的 lark-drive/SKILL.md 存在。",
+            "probe": {
+                "type": "file-exists",
+                "path": "{{host.skillsDir}}/lark-drive/SKILL.md"
+            }
+        },
+        {
+            "id": "V7",
+            "target": "T4",
+            "description": "旧登记的检查结果；不在工作树中时写明未检查的原因。"
+        }
+    ],
+    "prompts": {
+        "access": "prompts/access.md",
+        "upgrade": "prompts/upgrade.md",
+        "remove": "prompts/remove.md"
+    },
+    "hosts": {
+        "codex": {
+            "type": "skill-dir"
+        },
+        "claude": {
+            "type": "skill-dir"
+        },
+        "dsh": {
+            "type": "skill-dir"
+        }
+    }
+}

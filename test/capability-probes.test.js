@@ -87,3 +87,15 @@ test('command-version 超时和不允许的命令', async t => {
     assert.equal(denied.ok, false);
     assert.match(denied.detail, /不允许的探测命令/);
 });
+test('探测路径可引用宿主资料，版本期望为 * 时只要求输出版本号', async t => {
+    const homeDir = await home(t);
+    await fs.mkdir(path.join(homeDir, '.claude', 'skills', 'lark-doc'), { recursive: true });
+    await fs.writeFile(path.join(homeDir, '.claude', 'skills', 'lark-doc', 'SKILL.md'), 'x');
+    const check = { id: 'V7', probe: { type: 'file-exists', path: '{{host.skillsDir}}/lark-doc/SKILL.md' } };
+    assert.equal((await runProbe(check, { homeDir, declaration, params: { host: { skillsDir: '~/.claude/skills' } } })).ok, true);
+    assert.equal((await runProbe(check, { homeDir, declaration, params: { host: { skillsDir: '~/.agents/skills' } } })).ok, false);
+    const bin = path.join(homeDir, 'bin');
+    await writeTool(bin, 'lark-cli', 'echo lark-cli version 1.0.100');
+    const any = await runProbe({ id: 'V8', probe: { type: 'command-version', command: 'lark-cli', expect: '*' } }, { homeDir, declaration, pathValue: bin });
+    assert.deepEqual(any, { id: 'V8', ok: true, detail: 'lark-cli 1.0.100' });
+});

@@ -1,0 +1,18 @@
+{
+  "change": "migrate-document-tools",
+  "task": "3.2",
+  "recordedAt": "2026-12-01T13:34:46.191Z",
+  "workbenchVersion": "0.9.7",
+  "method": "Claude Code -p 与 Codex exec 串行执行本机入口升级提示词（含同步）；DeepSeek Harness 在当前会话中按提示词核对并写记录",
+  "migration": "启动步骤把旧凭据库中具备 drive 权限的 Google 授权转存为 ~/.config/gws/credentials.json（0600），gws 直接以 heng.zhao@ghoststudio.net 访问",
+  "results": {
+    "claude": "飞书文档、Google Drive 接入已达成；npm 安装 @googleworkspace/cli 0.22.5；lark/gws 官方 Skills 安装到 ~/.claude/skills；移除工作树 workbench-feishu 旧登记",
+    "codex": "飞书文档 7 项、Google Drive 6 项验证全部通过",
+    "dsh": "lark-cli 用户身份可用、gws 可访问 Drive，7 个官方 Skills 出现在 DSH 技能列表"
+  },
+  "realUse": [
+    "lark-cli docs +fetch 读取《Agent WorkBench 设计意图》成功",
+    "gws docs documents get 读取《Q1'26-Center-Tech-Slots框架迁移》成功"
+  ],
+  "status": "工作台状态服务：本机接入与 7 项能力在三个宿主全部 achieved"
+}

@@ -7,11 +7,13 @@ const path = require('node:path');
 const test = require('node:test');
 const { CapabilityRegistry } = require('../src/main/capability-registry');
 const { CapabilityProjectServices } = require('../src/main/capability-project-services');
+const { createLegacyCatalogCopy } = require('./fixtures');
 
 test('旧版飞书绑定按登记版本申请权限，并只复用符合该版本的个人授权', async t => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), 'feishu-pinned-binding-'));
     t.after(() => fs.rm(root, { recursive: true, force: true }));
-    const options = { userDataPath: root, getActive: () => ({ id: 'target', rootPath: root }) };
+    const catalogRoot = await createLegacyCatalogCopy(root);
+    const options = { userDataPath: root, catalogRoot, getActive: () => ({ id: 'target', rootPath: root }) };
     const registry = new CapabilityRegistry(options);
     await fs.mkdir(registry.root, { recursive: true });
     await fs.writeFile(registry.file, JSON.stringify({

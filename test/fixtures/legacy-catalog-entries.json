@@ -11,5 +11,75 @@
     "provider": "cv-test1",
     "digest": "a6d9ed3e49ae3d1a31517478e34496c679fa60002f6c544a8fef4a55618b291e",
     "delivery": "legacy"
+  },
+  {
+    "id": "feishu",
+    "kind": "tool",
+    "name": "飞书文档连接认证",
+    "description": "读取飞书文档、添加评论，并在项目绑定的飞书 Wiki 根节点下浏览子节点和创建文档。",
+    "version": "3.2.0",
+    "versions": [
+      {
+        "version": "3.2.0",
+        "source": "tools/feishu-documents-wiki.json",
+        "origin": "飞书开放平台",
+        "digest": "1640619466809e378305d149f2b41a9622c2e569feb11e54cec9ab973754fd47"
+      },
+      {
+        "version": "3.1.0",
+        "source": "tools/feishu-documents.json",
+        "origin": "飞书开放平台",
+        "digest": "45db2326e373d86e75b335fd62231e19e3fb9352a1e7585427d972b926f32f96"
+      },
+      {
+        "version": "3.0.0",
+        "source": "tools/feishu-documents.json",
+        "origin": "飞书开放平台",
+        "digest": "45db2326e373d86e75b335fd62231e19e3fb9352a1e7585427d972b926f32f96"
+      },
+      {
+        "version": "2.0.0",
+        "source": "tools/feishu.json",
+        "origin": "飞书开放平台",
+        "digest": "18a3e587ebac89059b345b0fc6bd55d03142abed3e69d2253ae2eac695d9d2b8"
+      }
+    ],
+    "source": "tools/feishu-documents-wiki.json",
+    "origin": "飞书开放平台 · 自建应用 OAuth",
+    "scopeHint": "飞书 Wiki 使用项目绑定的根节点及本人授权。文末批注定位到最后一个有内容的块。",
+    "provider": "feishu",
+    "delivery": "legacy"
+  },
+  {
+    "id": "google-drive",
+    "kind": "tool",
+    "name": "Google Drive 连接认证",
+    "description": "读写 Google Docs 正文，管理 Google Drive 文件和目录，上传、下载或导出文件。",
+    "version": "2.0.1",
+    "versions": [
+      {
+        "version": "2.0.1",
+        "source": "tools/google-drive-content.json",
+        "origin": "Google Drive · Desktop OAuth",
+        "digest": "acb3ef45d2a6f484267ceb2ba48e3159483c1707b2e91a10c74fe288f4a3b033"
+      },
+      {
+        "version": "2.0.0",
+        "source": "tools/google-drive-content.json",
+        "origin": "Google Drive · Desktop OAuth",
+        "digest": "acb3ef45d2a6f484267ceb2ba48e3159483c1707b2e91a10c74fe288f4a3b033"
+      },
+      {
+        "version": "1.0.0",
+        "source": "tools/google-drive.json",
+        "origin": "Google Drive · Desktop OAuth",
+        "digest": "e795e95041871874990ba7af8ed141eab9ae4fc29010dd487f4352a098f0472b"
+      }
+    ],
+    "source": "tools/google-drive-content.json",
+    "origin": "Google Drive · Desktop OAuth",
+    "scopeHint": "按个人账号在 Google Drive 中的权限操作，支持共享云端硬盘。删除移入回收站。",
+    "provider": "google-drive",
+    "delivery": "legacy"
   }
 ]

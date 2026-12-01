@@ -149,7 +149,7 @@ class PromptCapabilityService {
         if (record && !errors.length && record.operation !== 'remove' && record.result === 'achieved') {
             const checks = declaration.verification.filter(check => check.probe && (!check.hosts || check.hosts.includes(host)));
             probes = await Promise.all(checks.map(check => runProbe(check, {
-                homeDir: this.homeDir, hostInfo: hosts[host], declaration, params: declaration.params || {}, record, pathValue: this.pathValue
+                homeDir: this.homeDir, hostInfo: hosts[host], declaration, params: { ...(declaration.params || {}), host: { id: host, ...hosts[host] } }, record, pathValue: this.pathValue
             })));
         }
         let result = computeStatus({ declaration, record, recordErrors: errors, probes });

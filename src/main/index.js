@@ -262,6 +262,8 @@ if (!app.requestSingleInstanceLock()) {
             // 先转存旧接入方式保存的 CV 令牌，再清除旧安装记录。
             try { await require('./legacy-credential-migration').migrateCvTeamToken({ installDataPath: installDataPath }); }
             catch (error) { console.error('无法转存旧的 CV 令牌', error.message); }
+            try { await require('./gws-credential-migration').migrateGwsCredentials({ installDataPath: installDataPath }); }
+            catch (error) { console.error('无法转存旧的 Google 授权', error.message); }
         }
         try {
             var promptIds = require('../capabilities/catalog.json')

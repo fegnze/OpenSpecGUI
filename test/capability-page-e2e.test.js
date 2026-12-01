@@ -461,7 +461,7 @@ test('Electron 在详情页配置未接入能力，并共用工作树的飞书�
 test('飞书缺陷旧宿主配置不同时可分别选择项目和消息设置', { timeout: 30000 }, async function (t) {
     var fixture = await createUiFixture();
     t.after(fixture.cleanup);
-    var launched = await ui.launchWorkbench(fixture);
+    var launched = await ui.launchWorkbench(fixture, { legacyCatalog: true });
     t.after(function () { return launched.electronApp.close(); });
     var page = launched.page;
     await ui.addFixtureProjects(page, fixture);
@@ -532,7 +532,7 @@ test('飞书旧绑定跟随应用更新，按已授权范围展示飞书及 Goog
     var oldPlan = await legacy.preview({ projectId: legacyProject.id, host: 'codex', scope: 'project',
         operation: 'bind', id: 'feishu' });
     await legacy.apply({ projectId: legacyProject.id, planId: oldPlan.planId });
-    var launched = await ui.launchWorkbench(fixture);
+    var launched = await ui.launchWorkbench(fixture, { legacyCatalog: true });
     t.after(function () { return launched.electronApp.close(); });
     var page = launched.page;
     await ui.addFixtureProjects(page, fixture);
@@ -565,7 +565,7 @@ test('飞书旧绑定跟随应用更新，按已授权范围展示飞书及 Goog
     await showConnection('feishu');
     await panel.locator('.cap-host-row[data-host="codex"]').getByRole('button', { name: '解除', exact: true }).waitFor();
     var stored = JSON.parse(await fs.readFile(path.join(fixture.root, 'user-data/capabilities/registry.json'), 'utf8'));
-    var bundledFeishu = require('../src/capabilities/catalog.json').find(entry => entry.id === 'feishu');
+    var bundledFeishu = require('./fixtures/legacy-catalog-entries.json').find(entry => entry.id === 'feishu');
     assert.equal(stored.bindings.find(entry => entry.id === 'feishu' && entry.root === legacyProject.rootPath && entry.host === 'codex').version, bundledFeishu.version);
     assert.equal(await panel.getByLabel('采用版本', { exact: true }).count(), 0);
     assert.equal(await panel.getByRole('button', { name: '切换版本', exact: true }).count(), 0);
@@ -630,7 +630,7 @@ test('飞书旧绑定跟随应用更新，按已授权范围展示飞书及 Goog
 test('文档授权失败、取消、切页及刷新后均可在当前窗口重试', { timeout: 45000 }, async function (t) {
     var fixture = await createUiFixture();
     t.after(fixture.cleanup);
-    var launched = await ui.launchWorkbench(fixture);
+    var launched = await ui.launchWorkbench(fixture, { legacyCatalog: true });
     t.after(function () { return launched.electronApp.close(); });
     var page = launched.page;
     await ui.addFixtureProjects(page, fixture);
@@ -763,7 +763,7 @@ test('飞书文档和 Google Drive 在项目内各授权验证一次，宿主仍
     var bin = path.join(fixture.root, '.local', 'bin');
     await fs.mkdir(bin, { recursive: true });
     await fs.symlink(process.execPath, path.join(bin, 'node'));
-    var launched = await ui.launchWorkbench(fixture);
+    var launched = await ui.launchWorkbench(fixture, { legacyCatalog: true });
     t.after(function () { return launched.electronApp.close(); });
     await launched.electronApp.evaluate(function (electron) {
         var appRequire = process.getBuiltinModule('node:module').createRequire(electron.app.getAppPath() + '/package.json');

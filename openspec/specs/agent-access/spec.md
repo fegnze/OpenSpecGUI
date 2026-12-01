@@ -113,3 +113,14 @@ MCP 能力的提示词 MUST 让 Agent 使用宿主自带的方式，在用户级
 #### Scenario: 成员此前用旧接入方式配置过令牌
 - **WHEN** 成员升级工作台，钥匙串条目为空，旧凭据库中有 CV 令牌
 - **THEN** 工作台把令牌写入钥匙串条目，Agent 接入时直接读取，无需成员重新提供
+
+### Requirement: 迁移时把旧的 Google 授权转存给官方 CLI
+工作台启动时，若 `gws` 的配置目录中没有任何凭据，SHALL 从旧接入方式的凭据库中取出最近一次、具备 Drive 读写权限的 Google 授权，写入 `~/.config/gws/credentials.json`（authorized_user 格式，仅本人可读）。已有 `gws` 凭据时 MUST NOT 覆盖。凭据 MUST NOT 写入日志、提示词或记录。
+
+#### Scenario: 成员此前在工作台授权过 Google Drive
+- **WHEN** 成员升级工作台，本机还没有 `gws` 凭据
+- **THEN** 工作台写入转存的凭据，Agent 接入时 `gws` 可直接访问 Drive，无需重新授权
+
+#### Scenario: 已经登录过 gws
+- **WHEN** `~/.config/gws` 中已有凭据
+- **THEN** 工作台不做任何写入

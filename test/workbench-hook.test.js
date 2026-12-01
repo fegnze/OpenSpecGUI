@@ -9,7 +9,7 @@ const { createHash } = require('node:crypto');
 const { execFileSync, spawnSync } = require('node:child_process');
 const { CapabilityRegistry } = require('../src/main/capability-registry');
 const { installedDataPath } = require('../src/main/installed-skill-command.cjs');
-const { createLegacyRuleCatalog } = require('./fixtures');
+const { createLegacyRuleCatalog, createLegacyCatalogCopy } = require('./fixtures');
 
 const source = path.resolve(__dirname, '../src/main/workbench-hook.cjs');
 const noUserGit = { PATH: '/usr/bin:/bin', GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
@@ -38,9 +38,10 @@ async function fixture(t) {
     const saveProjects = entries => fs.writeFile(path.join(userData, 'projects.json'), JSON.stringify({ version: 1, projects: entries }));
     await saveProjects(projects);
     const legacyCatalogRoot = await createLegacyRuleCatalog(dir);
+    const legacyToolCatalog = await createLegacyCatalogCopy(dir);
 
     async function bind(projectId, host, id, historicalVersion) {
-        const catalogRoot = ['task-scope', 'verify-changes', 'portable-paths', 'archive-synced-specs'].includes(id) ? legacyCatalogRoot : undefined;
+        const catalogRoot = ['task-scope', 'verify-changes', 'portable-paths', 'archive-synced-specs'].includes(id) ? legacyCatalogRoot : ['feishu', 'google-drive', 'cv-test1'].includes(id) ? legacyToolCatalog : undefined;
         const registry = new CapabilityRegistry({ userDataPath: userData, catalogRoot, getActive: () => projects.find(p => p.id === projectId) });
         const { planId } = await registry.preview({ operation: 'bind', id, version: historicalVersion, host, scope: 'project', projectId },
             { historical: Boolean(historicalVersion) });

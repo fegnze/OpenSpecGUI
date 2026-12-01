@@ -95,7 +95,7 @@ async function runProbe(check, context) {
             if (!command) { return result(false, '找不到 ' + probe.command); }
             const { version, error } = await readVersion(command.file, command.dirs, timeout);
             if (error) { return result(false, probe.command + ' ' + error); }
-            return version === expect ? result(true, probe.command + ' ' + version) :
+            return version === expect || expect === '*' ? result(true, probe.command + ' ' + version) :
                 result(false, probe.command + ' 为 ' + version + '，应为 ' + expect);
         }
         return result(false, '不支持的探测类型：' + probe.type);
