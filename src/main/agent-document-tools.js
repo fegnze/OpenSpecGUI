@@ -55,7 +55,7 @@ function selectCall(userData, host, input) {
         throw new Error('请提供工具名与 arguments 对象。');
     }
     const selected = selection(userData, host, input.cwd).find(item => item.definition.name === input.name);
-    if (!selected) { throw new Error('当前工作树和宿主没有启用此工具，请在工作台「能力绑定」检查此项目的宿主绑定。'); }
+    if (!selected) { throw new Error('当前工作树和宿主没有启用此工具，请在工作台「Agent 配置」检查此项目的宿主绑定。'); }
     if (Object.keys(input.arguments).some(key => !Object.hasOwn(selected.definition.inputSchema.properties, key))) {
         throw new Error('此宿主的工具不支持该参数，请按宿主的工具列表调用。');
     }

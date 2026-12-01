@@ -123,7 +123,8 @@
     ],
     "source": "skills/feishu-defect-agent-1.6.13/SKILL.md",
     "origin": "Agent Workbench",
-    "scopeHint": "在工作台配置飞书项目和授权。在 Agent 内选择本轮缺陷与工作分支。"
+    "scopeHint": "在工作台配置飞书项目和授权。在 Agent 内选择本轮缺陷与工作分支。",
+    "delivery": "legacy"
   },
   {
     "id": "git-commit",
@@ -135,7 +136,8 @@
     "source": "skills/git-commit/SKILL.md",
     "origin": "LuckyZen/WorldTourCasino@cdc79728e92 · .claude/skills/git-commit",
     "scopeHint": "仅限 WorldTourCasino 仓库及其工作树。",
-    "digest": "e10f1ca390e981599b2ae1d24457cc9d1b37c425ace7a177846c5ba671ac8f0f"
+    "digest": "e10f1ca390e981599b2ae1d24457cc9d1b37c425ace7a177846c5ba671ac8f0f",
+    "delivery": "legacy"
   },
   {
     "id": "cv-test1",
@@ -147,7 +149,8 @@
     "origin": "团队 CV 测试环境",
     "scopeHint": "在当前工作树验证一次访问令牌，再接入所需宿主。",
     "provider": "cv-test1",
-    "digest": "a6d9ed3e49ae3d1a31517478e34496c679fa60002f6c544a8fef4a55618b291e"
+    "digest": "a6d9ed3e49ae3d1a31517478e34496c679fa60002f6c544a8fef4a55618b291e",
+    "delivery": "legacy"
   },
   {
     "id": "feishu",
@@ -184,7 +187,8 @@
     "source": "tools/feishu-documents-wiki.json",
     "origin": "飞书开放平台 · 自建应用 OAuth",
     "scopeHint": "飞书 Wiki 使用项目绑定的根节点及本人授权。文末批注定位到最后一个有内容的块。",
-    "provider": "feishu"
+    "provider": "feishu",
+    "delivery": "legacy"
   },
   {
     "id": "google-drive",
@@ -215,7 +219,8 @@
     "source": "tools/google-drive-content.json",
     "origin": "Google Drive · Desktop OAuth",
     "scopeHint": "按个人账号在 Google Drive 中的权限操作，支持共享云端硬盘。删除移入回收站。",
-    "provider": "google-drive"
+    "provider": "google-drive",
+    "delivery": "legacy"
   },
   {
     "id": "portable-paths",
@@ -226,19 +231,18 @@
     "source": "rules/portable-paths.md",
     "origin": "LuckyZen/WorldTourCasino@15d8e24b4fc · AGENTS.md（通用原则改写）",
     "scopeHint": "可独立启用，适用于多个项目。",
-    "digest": "eed022206f72c9ea80ffcca8557c99a2785d3e747585acff5a1e5086eb451d07"
+    "digest": "eed022206f72c9ea80ffcca8557c99a2785d3e747585acff5a1e5086eb451d07",
+    "delivery": "legacy"
   },
   {
     "id": "openspec-driven-development",
     "kind": "rule",
     "name": "使用 OpenSpec 进行规范驱动开发",
     "description": "统一团队使用的 OpenSpec 版本，按任务影响选择官方 OPSX 流程或直接修改。",
-    "version": "1.1.1",
-    "source": "rules/openspec-driven-development.md",
-    "guide": "agent-workbench/openspec-opsx-guide.md",
+    "version": "2.0.0",
+    "source": "rules/openspec-driven-development/capability.json",
     "origin": "Agent Workbench · 团队开发规范",
-    "scopeHint": "按仓库识别适用项目，切换分支后继续生效。已接入副本会自动更新，请在接入后开启宿主新会话。",
-    "digest": "1a81f7d3f4f74818dd3da2773046d96c94640a807c8b72a798a4ca6d82734ebe"
+    "delivery": "prompt"
   },
   {
     "id": "archive-synced-specs",
@@ -249,6 +253,17 @@
     "source": "rules/archive-synced-specs.md",
     "origin": "团队 OpenSpec 归档规范",
     "scopeHint": "任一宿主绑定后，桌面与 Agent 的受控归档都会检查当前工作树。",
-    "digest": "7147d2873b64a3ee7251f3f21370190e58f50323f10aad7cc36598795fde3fd1"
+    "digest": "7147d2873b64a3ee7251f3f21370190e58f50323f10aad7cc36598795fde3fd1",
+    "delivery": "legacy"
+  },
+  {
+    "id": "workbench-access",
+    "kind": "rule",
+    "name": "Agent Workbench 本机接入",
+    "description": "在宿主的全局上下文文档写入 Agent Workbench 入口，公开团队能力索引。",
+    "version": "1.0.0",
+    "source": "rules/workbench-access/capability.json",
+    "origin": "Agent Workbench",
+    "delivery": "prompt"
   }
 ]

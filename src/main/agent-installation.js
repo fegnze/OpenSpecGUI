@@ -21,7 +21,6 @@ const { installedDataPath } = require('./installed-skill-command.cjs');
 const { readInstalledVerification } = require('./host-verification');
 const { supportsStartup } = require('./installed-defect-startup.cjs');
 const ruleAdapter = require('./installed-rule-adapter');
-const { OPENSPEC_RULE_ID, OPENSPEC_GUIDE_FILE, projectRuleIdentity } = ruleAdapter;
 
 const exec = promisify(execFile);
 const HOSTS = ['codex', 'claude', 'dsh'];
@@ -169,17 +168,38 @@ class AgentInstallation {
 
     invalidate() { this.plans.clear(); }
 
+    /**
+     * 清除已迁到提示词模式的能力在旧安装台账中的条目，使旧通道不再显示它们。
+     * 宿主文件中的旧区块由该能力的升级提示词迁移，这里不改动宿主文件。
+     */
+    async purgeCapabilities(ids) {
+        const removed = [];
+        for (const root of [this.root, this.legacyRoot]) {
+            for (const scope of await directories(root)) {
+                for (const host of await directories(path.join(root, scope))) {
+                    for (const id of ids) {
+                        if (!ID.test(id)) { continue; }
+                        const target = path.join(root, scope, host, id);
+                        if ((await directories(path.join(root, scope, host))).includes(id)) {
+                            await fs.rm(target, { recursive: true, force: true });
+                            removed.push(target);
+                        }
+                    }
+                }
+            }
+        }
+        return removed;
+    }
+
     async context({ projectId, host, capabilityId }) {
         if (!HOSTS.includes(host) || !projectId) { throw new Error('请选择工作树和宿主'); }
         const ctx = this.capabilities.context(projectId, host);
         if (!ctx.root || await fs.realpath(ctx.root).catch(() => null) !== ctx.root) { throw branchChanged(); }
-        if (capabilityId === OPENSPEC_RULE_ID) { ctx.ruleIdentity = await projectRuleIdentity(ctx.root); }
         return ctx;
     }
 
     async ledger(ctx, id) {
-        const identity = id === OPENSPEC_RULE_ID ? (ctx.ruleIdentity || await projectRuleIdentity(ctx.root)) : undefined;
-        const location = path.join(digest(identity || ctx.root), ctx.host, id);
+        const location = path.join(digest(ctx.root), ctx.host, id);
         const directory = path.join(this.root, location);
         const file = path.join(directory, 'active.json');
         const legacyDirectory = path.join(this.legacyRoot, location);
@@ -187,7 +207,7 @@ class AgentInstallation {
         const legacy = saved === null;
         if (legacy) { saved = await readJson(path.join(legacyDirectory, 'active.json'), null); }
         const record = saved?.removed === true ? null : saved;
-        const wrongScope = identity ? record?.ruleIdentity !== identity : record?.root !== ctx.root;
+        const wrongScope = record?.root !== ctx.root;
         if (record && (wrongScope || record.host !== ctx.host || record.id !== id ||
             !/^[a-f0-9]{64}$/.test(record.revision) || record.directory !== path.join(legacy ? legacyDirectory : directory, record.revision))) {
             throw new Error('接入记录无法校验');
@@ -250,7 +270,7 @@ class AgentInstallation {
         }
         let runtime;
         let node;
-        if ((ctx.host === 'dsh' && item.id !== OPENSPEC_RULE_ID) || item.kind === 'tool' || item.kind === 'mcp' ||
+        if (ctx.host === 'dsh' || item.kind === 'tool' || item.kind === 'mcp' ||
             ['feishu-defect-agent', 'portable-paths', archiveRule].includes(item.id)) {
             node = await this.resolveNode(this.home);
         }
@@ -287,7 +307,7 @@ class AgentInstallation {
             if (record.node) { await fs.access(record.node, constants.X_OK); }
             if (record.rule) {
                 const result = await ruleAdapter.inspectRule({
-                    ...ctx, home: this.home, env: this.hosts.env, identity: ctx.ruleIdentity,
+                    ...ctx, home: this.home, env: this.hosts.env,
                     capabilityId: record.id, installation: record.rule
                 });
                 if (!['installed', 'ok'].includes(result.state) && result.ok !== true) {
@@ -383,15 +403,13 @@ class AgentInstallation {
     }
 
     async assertContext(ctx, git) {
-        if ((await this.context(ctx)).root !== ctx.root || !isDeepStrictEqual(git, await checkout(ctx.root)) ||
-            (ctx.ruleIdentity && ctx.ruleIdentity !== await projectRuleIdentity(ctx.root))) { throw branchChanged(); }
+        if ((await this.context(ctx)).root !== ctx.root || !isDeepStrictEqual(git, await checkout(ctx.root))) { throw branchChanged(); }
     }
 
     async retired(ctx, known, capabilityId, pausedIds = []) {
         const scope = path.join(digest(ctx.root), ctx.host);
         const ids = new Set((await Promise.all([this.root, this.legacyRoot].map(root =>
             directories(path.join(root, scope))))).flat());
-        if (!known.some(item => item.id === OPENSPEC_RULE_ID)) { ids.add(OPENSPEC_RULE_ID); }
         const items = [];
         for (const id of ids) {
             if (!ID.test(id) || pausedIds.includes(id) || known.some(item => item.id === id) ||
@@ -441,7 +459,6 @@ class AgentInstallation {
             const directory = path.join(ledger.directory, revision);
             next = { schema: 1, id: item.id, kind: item.kind, name: item.name, version: item.latest,
                 root: ctx.root, projectId: ctx.projectId, host: ctx.host, hostVersion: hostInfo.version, revision,
-                ...(ctx.ruleIdentity ? { ruleIdentity: ctx.ruleIdentity } : {}),
                 sourceDigest: desired.snapshot.digest, configRevision: desired.configRevision, directory,
                 snapshotFile: path.join(directory, 'snapshot.json'), node: desired.node };
         }
@@ -481,14 +498,6 @@ class AgentInstallation {
     }
 
     async registration(ctx, item, old, next, desired, remove) {
-        if ((item?.id || old?.id) === OPENSPEC_RULE_ID) {
-            const text = desired && fileFrom(desired.snapshot, path.basename(desired.snapshot.source));
-            const guide = desired && fileFrom(desired.snapshot, OPENSPEC_GUIDE_FILE);
-            const result = await ruleAdapter.planRule({ ...ctx, home: this.home, env: this.hosts.env, identity: ctx.ruleIdentity,
-                capabilityId: OPENSPEC_RULE_ID, text, guide, previous: old?.rule, remove });
-            if (result.reason) { throw new Error(result.reason); }
-            return { ...result, rule: result.installation };
-        }
         if (ctx.host === 'dsh') {
             const shared = await this.dshRegistration(old);
             const previous = shared?.entry.name.startsWith(this.root + path.sep) && shared.file === old?.dsh?.file

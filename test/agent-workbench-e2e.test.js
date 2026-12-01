@@ -88,7 +88,7 @@ test('Electron 按项目恢复页面，限制 OpenSpec 深链接和归档，旧�
 
         await switchProject(page, gitProject);
         await waitForView(page, 'binding');
-        await page.getByRole('heading', { name: '能力绑定', exact: true }).waitFor();
+        await page.getByRole('heading', { name: 'Agent 配置', exact: true, level: 1 }).waitFor();
         for (var route of ['overview', 'initiatives', 'specs', 'archives']) {
             assert.equal(await navigation(page, route).isVisible(), false, route + ' 在普通项目中仍然可见');
         }
@@ -109,7 +109,7 @@ test('Electron 按项目恢复页面，限制 OpenSpec 深链接和归档，旧�
             window.location.hash = params.toString();
         }, { hash: legacyHash, projectId: gitProject.id });
         await waitForView(page, 'binding');
-        await page.getByRole('heading', { name: '能力绑定', exact: true }).waitFor();
+        await page.getByRole('heading', { name: 'Agent 配置', exact: true, level: 1 }).waitFor();
         assert.equal(await page.locator('#project-picker-name').textContent(), gitProject.name);
         assert.equal(await page.locator('.markdown-body').count(), 0);
         assert.equal(await page.locator('[data-action="archive-change"]').count(), 0);
@@ -121,23 +121,23 @@ test('Electron 按项目恢复页面，限制 OpenSpec 深链接和归档，旧�
         await navigation(page, 'specs').waitFor();
         await switchProject(page, gitProject);
         await waitForView(page, 'binding');
-        await page.getByRole('heading', { name: '能力绑定', exact: true }).waitFor();
+        await page.getByRole('heading', { name: 'Agent 配置', exact: true, level: 1 }).waitFor();
         await switchProject(page, specProject);
         await waitForView(page, 'specs');
         await page.getByRole('heading', { name: '正式规范', exact: true }).waitFor();
         await page.evaluate(function (id) { window.location.hash = 'view=hook-records&project=' + id; }, gitProject.id);
         await waitForView(page, 'binding');
-        await page.getByRole('heading', { name: '能力绑定', exact: true }).waitFor();
+        await page.getByRole('heading', { name: 'Agent 配置', exact: true, level: 1 }).waitFor();
         assert.equal(await page.locator('#project-picker-name').textContent(), gitProject.name);
         assert.equal(new URLSearchParams(new URL(page.url()).hash.slice(1)).get('project'), gitProject.id);
         await page.reload();
-        await page.getByRole('heading', { name: '能力绑定', exact: true }).waitFor();
+        await page.getByRole('heading', { name: 'Agent 配置', exact: true, level: 1 }).waitFor();
         assert.equal(await page.locator('#project-picker-name').textContent(), gitProject.name);
 
         assert.equal(await navigation(page, 'capabilities').count(), 0);
         await page.evaluate(function (id) { window.location.hash = 'view=capabilities&project=' + id + '&q=old'; }, specProject.id);
         await waitForView(page, 'binding');
-        await page.getByRole('heading', { name: '能力绑定', exact: true }).waitFor();
+        await page.getByRole('heading', { name: 'Agent 配置', exact: true, level: 1 }).waitFor();
         assert.equal(await page.locator('#project-picker-name').textContent(), gitProject.name);
         await switchProject(page, specProject);
         await waitForView(page, 'specs');
@@ -146,12 +146,12 @@ test('Electron 按项目恢复页面，限制 OpenSpec 深链接和归档，旧�
         assert.equal(await navigation(page, 'host-setup').count(), 0);
         await page.evaluate(function (id) { window.location.hash = 'view=host-setup&project=' + id + '&q=old'; }, gitProject.id);
         await waitForView(page, 'binding');
-        await page.getByRole('heading', { name: '能力绑定', exact: true }).waitFor();
+        await page.getByRole('heading', { name: 'Agent 配置', exact: true, level: 1 }).waitFor();
         assert.equal(await page.locator('#project-picker-name').textContent(), specProject.name);
         assert.equal(new URLSearchParams(new URL(page.url()).hash.slice(1)).has('q'), false);
         await switchProject(page, gitProject);
         await waitForView(page, 'binding');
-        await page.getByRole('heading', { name: '能力绑定', exact: true }).waitFor();
+        await page.getByRole('heading', { name: 'Agent 配置', exact: true, level: 1 }).waitFor();
         assert.equal(await navigation(page, 'specs').isVisible(), false);
     } finally {
         if (launched) { await launched.electronApp.close(); }

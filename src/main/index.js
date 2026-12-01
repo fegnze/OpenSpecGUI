@@ -11,10 +11,10 @@ var WorkbenchService = require('./workbench-service').WorkbenchService;
 var createDefaultInitiativeRegistry = require('../core/initiative-providers').createDefaultInitiativeRegistry;
 var registerIpc = require('./ipc').registerIpc;
 var stopDefectCliInstallations = require('./defect-cli-install').stopDefectCliInstallations;
-var OpenSpecDependencies = require('./openspec-dependencies').OpenSpecDependencies;
 var setupAppUpdates = require('./app-update').setupAppUpdates;
 var CapabilityProjectServices = require('./capability-project-services').CapabilityProjectServices;
 var CapabilityRegistry = require('./capability-registry').CapabilityRegistry;
+var PromptCapabilityService = require('./prompt-capability-service').PromptCapabilityService;
 var RuleUpdates = require('./rule-updates').RuleUpdates;
 var supportsProjectDefectSkill = require('./feishu-defect-binding').supportsProjectSkill;
 var EmbeddedInitiativeAppHost = require('./embedded-initiative-app-host').EmbeddedInitiativeAppHost;
@@ -193,7 +193,17 @@ if (!app.requestSingleInstanceLock()) {
             installDataPath, getActive: function () { return registry.getActive(); },
             ...(backgroundUiTests ? { readTeamToken: async function () { return null; } } : {})
         }));
-        var openspecDependencies = new OpenSpecDependencies({ pathValue: backgroundUiTests ? process.env.PATH : undefined });
+        var promptCapabilities = new PromptCapabilityService(Object.assign({
+            catalogRoot: path.resolve(__dirname, '../capabilities'),
+            getActive: function () { return registry.getActive(); }
+        }, process.env.OPENSPEC_GUI_WORKBENCH_HOME ? { home: path.resolve(process.env.OPENSPEC_GUI_WORKBENCH_HOME) } : {},
+        process.env.OPENSPEC_GUI_HOST_HOME ? { homeDir: path.resolve(process.env.OPENSPEC_GUI_HOST_HOME) } : {}));
+        // 每次启动（含整包更新后的首次启动）发布能力目录；失败时保留上一份主目录。
+        promptCapabilities.publish();
+        var stopRecordWatch = promptCapabilities.watchRecords(function () {
+            if (mainWindow && !mainWindow.isDestroyed()) { mainWindow.webContents.send('prompt-capabilities:changed'); }
+        });
+        app.once('will-quit', function () { stopRecordWatch(); });
         capabilities.prepareProjectBinding = function (ctx) {
             if (ctx.id === 'feishu-defect-agent' && supportsProjectDefectSkill(ctx.bindingVersion)) {
                 return projectServices.defect(ctx, { migrateNotifications: false });
@@ -238,7 +248,6 @@ if (!app.requestSingleInstanceLock()) {
             app.once('will-quit', function () { broker.close(); });
         } catch (error) { console.error('文档工具服务启动失败', error.message); }
         app.once('will-quit', function () {
-            openspecDependencies.stop();
             stopDefectCliInstallations();
             projectServices.dispose();
         });
@@ -247,6 +256,12 @@ if (!app.requestSingleInstanceLock()) {
         agentInstallation = new AgentInstallation({ userDataPath: userDataPath, installDataPath,
             capabilities: capabilities, services: projectServices, hosts: hostIntegration });
         await hostIntegration.refreshInstalledPaths();
+        try {
+            var promptIds = require('../capabilities/catalog.json')
+                .filter(function (entry) { return entry.delivery === 'prompt'; })
+                .map(function (entry) { return entry.id; });
+            await agentInstallation.purgeCapabilities(promptIds);
+        } catch (error) { console.error('无法清理已迁移能力的旧安装记录', error.message); }
         var ruleUpdates = new RuleUpdates();
         var startupRuleUpdates;
         function reportRuleUpdateError(error) {
@@ -285,7 +300,7 @@ if (!app.requestSingleInstanceLock()) {
             },
             updateProjectRules: function (projectId) { return updateProjectRules(registry.get(projectId)); },
             projectServices: projectServices,
-            openspecDependencies: openspecDependencies,
+            promptCapabilities: promptCapabilities,
             windowProvider: function () { return mainWindow; }
         });
         uiReady = true;

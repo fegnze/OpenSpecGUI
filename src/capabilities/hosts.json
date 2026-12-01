@@ -1,0 +1,32 @@
+{
+    "codex": {
+        "name": "Codex",
+        "contextFile": "~/.codex/AGENTS.md",
+        "hooks": [
+            "SessionStart",
+            "PreToolUse",
+            "PostToolUse",
+            "UserPromptSubmit",
+            "Stop"
+        ],
+        "configDir": "~/.codex"
+    },
+    "claude": {
+        "name": "Claude Code",
+        "contextFile": "~/.claude/CLAUDE.md",
+        "hooks": [
+            "SessionStart",
+            "PreToolUse",
+            "PostToolUse",
+            "UserPromptSubmit",
+            "Stop"
+        ],
+        "configDir": "~/.claude"
+    },
+    "dsh": {
+        "name": "DeepSeek Harness",
+        "contextFile": "~/.dsh/AGENTS.md",
+        "hooks": [],
+        "configDir": "~/.dsh"
+    }
+}

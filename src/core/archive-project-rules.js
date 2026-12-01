@@ -38,7 +38,7 @@ async function versionRules(root, manifest, cli, worldTour) {
         // 已迁移到工作台接入的项目不再锁定版本，归档使用团队基线的全局 CLI。
         var current = cli.packageRoot && (await readJson(cli.packageRoot, 'package.json')).version;
         if (current !== baseline.version) {
-            throw files.fail('ARCHIVE_CLI_VERSION_MISMATCH', 'OpenSpec CLI 与工作台团队基线不一致，请在「能力绑定」的 OpenSpec 依赖中一键安装；项目 node_modules 残留的旧 CLI 可运行 npm install 清理（基线 ' + baseline.version + '，当前 ' + (current || '未知') + '）');
+            throw files.fail('ARCHIVE_CLI_VERSION_MISMATCH', 'OpenSpec CLI 与工作台团队基线不一致，请在「Agent 配置」复制「使用 OpenSpec 进行规范驱动开发」的升级提示词交给 Agent 对齐；项目 node_modules 残留的旧 CLI 可运行 npm install 清理（基线 ' + baseline.version + '，当前 ' + (current || '未知') + '）');
         }
         return ['baseline', baseline.version];
     }

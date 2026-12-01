@@ -58,4 +58,4 @@
 
 #### Scenario: 已登记 Git 项目的 OpenSpec 可用性变化
 - **WHEN** 同一有效 Git 工作树的 `openspec/` 在切换检出版本或刷新后从可读变为缺失或不可读，或恢复可读
-- **THEN** 系统更新该工作树的 OpenSpec 可用状态，保留登记和项目能力绑定
+- **THEN** 系统更新该工作树的 OpenSpec 可用状态，保留登记

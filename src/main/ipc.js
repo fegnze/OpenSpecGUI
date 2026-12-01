@@ -217,23 +217,37 @@ function registerIpc(options) {
         }
     }
 
-    if (options.openspecDependencies) {
-        ['check', 'install'].forEach(function (operation) {
-            ipcMain.handle('openspec-dependencies:' + operation, async function (event, request) {
-                assertTrustedRenderer(event);
-                var value = requestObject(request, operation === 'install' ? ['projectId', 'plan'] : ['projectId'], '项目请求');
-                var projectId = requireString(value.projectId, '项目 ID', 36, PROJECT_ID_PATTERN);
-                var plan = value.plan === undefined || value.plan === null ? null : requireString(value.plan, '改动确认', 64, /^[a-f0-9]{64}$/);
-                var registry = service.registry;
-                var project = registry.getActive();
-                if (!project || project.id !== projectId) { throw new Error('当前项目已变化'); }
-                var root = project.rootPath;
-                var status = await registry.inspect({ rootPath: root });
-                var active = registry.getActive();
-                if (!active || active.id !== projectId || active.rootPath !== root) { throw new Error('当前项目已变化'); }
-                if (!status.valid) { throw new Error(status.error); }
-                return options.openspecDependencies[operation](operation === 'install' ? { root: root, plan: plan } : { root: root });
+    if (options.promptCapabilities) {
+        var promptCapabilities = options.promptCapabilities;
+        ipcMain.handle('prompt-capabilities:list', function (event, request) {
+            assertTrustedRenderer(event);
+            requestObject(request, [], '能力目录请求');
+            return promptCapabilities.list();
+        });
+        ipcMain.handle('prompt-capabilities:detail', function (event, request) {
+            assertTrustedRenderer(event);
+            var value = requestObject(request, ['id'], '能力详情请求');
+            return promptCapabilities.detail({ id: requireString(value.id, '能力 ID', 64, IDENTIFIER_PATTERN) });
+        });
+        ipcMain.handle('prompt-capabilities:prompt', function (event, request) {
+            assertTrustedRenderer(event);
+            var value = requestObject(request, ['id', 'host', 'operation'], '提示词请求');
+            return promptCapabilities.prompt({
+                id: requireString(value.id, '能力 ID', 64, IDENTIFIER_PATTERN),
+                host: requireString(value.host, '宿主', 16, /^(codex|claude|dsh)$/),
+                operation: requireString(value.operation, '提示词类型', 16, /^(access|upgrade|remove)$/)
             });
+        });
+        ipcMain.handle('prompt-capabilities:copy', async function (event, request) {
+            assertTrustedRenderer(event);
+            var value = requestObject(request, ['id', 'host', 'operation'], '提示词请求');
+            var result = await promptCapabilities.prompt({
+                id: requireString(value.id, '能力 ID', 64, IDENTIFIER_PATTERN),
+                host: requireString(value.host, '宿主', 16, /^(codex|claude|dsh)$/),
+                operation: requireString(value.operation, '提示词类型', 16, /^(access|upgrade|remove)$/)
+            });
+            options.clipboard.writeText(result.text);
+            return { ok: true, length: result.text.length };
         });
     }
     if (options.agentInstallation) {

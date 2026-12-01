@@ -1,0 +1,72 @@
+'use strict';
+
+var assert = require('node:assert/strict');
+var fs = require('node:fs/promises');
+var path = require('node:path');
+var test = require('node:test');
+var ui = require('./ui-test-helpers');
+var createUiFixture = require('./ui-fixture').createUiFixture;
+var recordFileName = require('../src/core/capability-records').recordFileName;
+
+var pilotId = 'openspec-driven-development';
+var pilot = require('../src/capabilities/rules/openspec-driven-development/capability.json');
+
+test('「Agent 配置」展示本机接入和能力状态矩阵，按记录更新状态并复制提示词', { timeout: 60000 }, async function () {
+    var fixture = await createUiFixture();
+    var launched;
+    try {
+        launched = await ui.launchWorkbench(fixture);
+        var app = launched.electronApp;
+        var page = launched.page;
+        page.setDefaultTimeout(10000);
+        await ui.addFixtureProjects(page, fixture);
+        var home = path.join(fixture.root, '.agent-workbench');
+        await page.locator('.sidebar [data-route="binding"]').click();
+        await page.getByRole('heading', { name: 'Agent 配置', exact: true, level: 1 }).waitFor();
+        var section = page.locator('.prompt-caps');
+        var accessRows = section.locator('.prompt-caps-access .prompt-caps-host');
+        await accessRows.first().waitFor();
+        assert.equal(await accessRows.count(), 3);
+        assert.equal(await accessRows.locator('[data-prompt-status="not-installed"]').count(), 3);
+
+        var row = section.locator('[data-prompt-capability-id="' + pilotId + '"]');
+        await row.waitFor();
+        assert.match(await row.textContent(), /常驻/);
+        assert.match(await row.textContent(), /当前项目不适用/);
+        assert.equal(await row.locator('[data-prompt-status="not-installed"]').count(), 3);
+        assert.equal(await page.locator('.cap-legacy-heading').textContent(), '旧接入方式的能力');
+
+        // Agent 写入入口区块和记录后，已打开的页面自动按新记录判定。
+        var codexContext = path.join(fixture.root, '.codex', 'AGENTS.md');
+        await fs.mkdir(path.dirname(codexContext), { recursive: true });
+        await fs.writeFile(codexContext, '# 我的规则\n\n<!-- agent-workbench:workbench-access:begin v=1.0.0 -->\n入口\n<!-- agent-workbench:workbench-access:end -->\n');
+        await fs.writeFile(path.join(home, 'records', 'codex', recordFileName('workbench-access', { type: 'generic' })), JSON.stringify({
+            schemaVersion: 1, capabilityId: 'workbench-access', capabilityVersion: '1.0.0', digest: 'x', host: 'codex',
+            scope: { type: 'generic' }, operation: 'access', result: 'achieved',
+            verification: [{ id: 'V1', target: 'T1', passed: true, evidence: '区块首行 v=1.0.0' }],
+            placements: [{ type: 'context-block', path: '~/.codex/AGENTS.md', blockId: 'workbench-access' }],
+            reportedAt: new Date().toISOString()
+        }));
+        // 不切换页面：工作台监听记录目录并自动刷新。
+        await section.locator('.prompt-caps-access [data-host="codex"] [data-prompt-status="achieved"]').waitFor();
+        assert.equal(await section.locator('.prompt-caps-access [data-host="claude"] [data-prompt-status="not-installed"]').count(), 1);
+
+        // 详情展示目标状态、验证标准和各宿主操作；复制的提示词与主目录一致。
+        await row.getByRole('button', { name: pilot.name, exact: true }).click();
+        var detail = section.locator('.prompt-caps-detail');
+        await detail.getByRole('heading', { name: pilot.name, exact: true }).waitFor();
+        for (var target of pilot.targetStates) { await detail.getByText(target.description).waitFor(); }
+        var dshActions = detail.locator('[data-host="dsh"] .prompt-caps-actions');
+        await dshActions.getByRole('button', { name: '复制接入提示词', exact: true }).click();
+        await section.locator('.prompt-caps-feedback').getByText(/已复制 DeepSeek Harness 的接入提示词/).waitFor();
+        var copied = await app.evaluate(function (api) { return api.clipboard.readText(); });
+        var published = await fs.readFile(path.join(home, 'catalog', pilotId, pilot.version, 'prompts', 'dsh', 'access.md'), 'utf8');
+        assert.equal(copied, published);
+        var labels = await section.getByRole('button').allTextContents();
+        assert.ok(!labels.some(function (label) { return /一键|检查|安装|迁移/.test(label); }), labels.join(','));
+        await page.screenshot({ path: path.join(ui.repositoryRoot, 'artifacts', 'agent-config-prompt-capabilities.png'), fullPage: true }).catch(function () {});
+    } finally {
+        if (launched) { await launched.electronApp.close(); }
+        await fixture.cleanup();
+    }
+});

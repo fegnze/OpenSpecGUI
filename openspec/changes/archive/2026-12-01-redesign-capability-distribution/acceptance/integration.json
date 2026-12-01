@@ -1,0 +1,93 @@
+{
+  "change": "redesign-capability-distribution",
+  "tasks": [
+    "8.1",
+    "8.2"
+  ],
+  "recordedAt": "2026-12-01T14:15:00+08:00",
+  "workbenchVersion": "0.9.1",
+  "project": "WorldTourCasino（github.com/luckyzen/worldtourcasino）",
+  "hostAccess": {
+    "task": "8.1",
+    "result": "Codex、Claude Code、DeepSeek Harness 的本机接入均显示「已达成」，入口区块分别写入 ~/.codex/AGENTS.md、~/.claude/CLAUDE.md、~/.dsh/AGENTS.md",
+    "autoRefresh": "Agent 写入记录后，已打开的「Agent 配置」页面自动更新状态，无需切换页面"
+  },
+  "pilot": {
+    "task": "8.2",
+    "capability": {
+      "id": "openspec-driven-development",
+      "version": "2.0.0"
+    },
+    "flow": [
+      {
+        "step": "Codex 接入",
+        "status": "已达成"
+      },
+      {
+        "step": "Claude Code 存在旧接入方式的区块",
+        "status": "待升级",
+        "reason": "检测到旧接入方式写入的区块，请用升级提示词迁移"
+      },
+      {
+        "step": "删除 Codex 全局上下文文档中的规范区块",
+        "status": "异常",
+        "note": "本机接入仍为已达成，两者独立判定"
+      },
+      {
+        "step": "恢复 Codex，并在 DeepSeek Harness 接入、Claude Code 执行升级提示词",
+        "status": "三个宿主均为已达成，本机记录均为 2.0.0"
+      }
+    ],
+    "codexDetail": {
+      "change": "redesign-capability-distribution",
+      "task": "8.2（Codex 部分）",
+      "recordedAt": "2026-12-01T13:56:00+08:00",
+      "machine": {
+        "user": "ghost",
+        "note": "执行接入的另一台机器；提示词通过了版本核对，说明两边的能力版本与摘要一致"
+      },
+      "host": {
+        "id": "codex",
+        "model": "6.2 Astra Ultra",
+        "permission": "完全访问"
+      },
+      "capability": {
+        "id": "openspec-driven-development",
+        "version": "2.0.0"
+      },
+      "access": {
+        "result": "achieved",
+        "verification": "Agent 汇报 5 项验证全部通过",
+        "repositoryChanges": "WorldTourCasino 移除 OpenSpec 1.8.0 依赖锁定、6 个官方生成 Skill 和 6 条旧版命令，改用全局 2.2.0；Agent 按常驻规则走 OPSX 创建并归档了对应 Change；改动留在工作树待成员审阅",
+        "knownIssues": "npm run check:openspec 有 4 项失败，迁移前的提交用 2.2.0 可复现，原因是既有 Requirement 正文超长和任务分组编号不符，与本次接入无关"
+      },
+      "checks": [
+        {
+          "name": "规则在适用仓库生效",
+          "passed": true,
+          "evidence": "WTC 新会话中，Agent 先核对 origin 为 github.com/luckyzen/worldtourcasino，再列出手册中的四类必走条件和直改规则，并区分项目治理门禁"
+        },
+        {
+          "name": "手册来自新位置",
+          "passed": true,
+          "evidence": "链接指向 /Users/ghost/.agent-workbench/catalog/openspec-driven-development/2.0.0/docs/openspec-opsx-guide.md，~ 路径在用户名不同的机器上解析正确"
+        },
+        {
+          "name": "全局 Skills 可用",
+          "passed": true,
+          "evidence": "$openspec 列出 Openspec、Explore、Propose、Sync Specs、Apply Change、Update Change、Archive Change 共 7 个本地 Skill"
+        },
+        {
+          "name": "作用范围外不生效",
+          "passed": true,
+          "evidence": "MySpace（origin gitee.com/fegnze/my-space）中，Agent 说明 Workbench 手册仅绑定 WTC，按 MySpace 自身规则回答"
+        }
+      ],
+      "pending": [
+        "该机器「能力」页面 Codex 一列显示「已达成」的截图",
+        "删除区块后显示「异常」的验证",
+        "Claude Code 与 DeepSeek Harness 的同样验收"
+      ]
+    }
+  }
+}

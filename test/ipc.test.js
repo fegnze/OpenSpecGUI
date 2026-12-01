@@ -104,46 +104,6 @@ test('归档 IPC 校验宿主主框架、计划身份和警告，拒绝任意路
     assert.equal(calls.length, 2);
 });
 
-test('OpenSpec 依赖 IPC 仅使用当前仍有效的项目根目录', async function () {
-    var handlers = new Map();
-    var sender = { mainFrame: {} };
-    var event = { sender: sender, senderFrame: sender.mainFrame };
-    var projectId = '12345678-1234-4123-8123-123456789abc';
-    var active = { id: projectId, rootPath: '/registered-project' };
-    var calls = [];
-    var inspect = async function () { return { valid: true }; };
-    registerIpc({
-        ipcMain: { handle: function (name, handler) { handlers.set(name, handler); } },
-        windowProvider: function () { return { webContents: sender }; },
-        service: { registry: { getActive: function () { return active; }, inspect: function (project) { return inspect(project); } } },
-        openspecDependencies: {
-            check: function (value) { calls.push(['check', value]); return { ready: true }; },
-            install: function (value) { calls.push(['install', value]); return { ready: true }; }
-        }
-    });
-    var check = handlers.get('openspec-dependencies:check');
-    var install = handlers.get('openspec-dependencies:install');
-    await assert.rejects(check({ sender: sender, senderFrame: {} }, { projectId }), /来源无效/);
-    await assert.rejects(install(event, { projectId, version: '1.0.0' }), /未支持字段/);
-    await assert.rejects(install(event, { projectId, root: '/another-repo' }), /未支持字段/);
-    await assert.rejects(install(event, { projectId: '87654321-4321-4123-8123-123456789abc' }), /当前项目已变化/);
-    assert.deepEqual(await check(event, { projectId }), { ready: true });
-    assert.deepEqual(await install(event, { projectId }), { ready: true });
-    var plan = 'a'.repeat(64);
-    await assert.rejects(install(event, { projectId, plan: 'not-a-plan' }), /改动确认/);
-    await assert.rejects(check(event, { projectId, plan }), /未支持字段/);
-    assert.deepEqual(await install(event, { projectId, plan }), { ready: true });
-    inspect = async function () { return { valid: false, error: '项目已移除' }; };
-    await assert.rejects(install(event, { projectId }), /项目已移除/);
-    inspect = async function () {
-        active.rootPath = '/relinked-project';
-        return { valid: true };
-    };
-    await assert.rejects(install(event, { projectId }), /当前项目已变化/);
-    assert.deepEqual(calls, [['check', { root: '/registered-project' }], ['install', { root: '/registered-project', plan: null }],
-        ['install', { root: '/registered-project', plan }]]);
-});
-
 test('能力和凭据 IPC 只允许工作台主框架执行显式操作', async function () {
     var handlers = new Map();
     var sender = { mainFrame: {} };

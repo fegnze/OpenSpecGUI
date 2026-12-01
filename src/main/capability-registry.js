@@ -110,7 +110,9 @@ class CapabilityRegistry {
     async entries({ includePaused = false } = {}) {
         const entries = await readJson(path.join(this.catalogRoot, 'catalog.json'));
         if (!Array.isArray(entries)) { throw new Error('应用缺少内置能力目录'); }
-        return includePaused ? entries : entries.filter(entry => entry.paused !== true);
+        // prompt 模式的能力由 PromptCapabilityService 管理，旧通道只处理 legacy 条目。
+        const legacy = entries.filter(entry => entry.delivery !== 'prompt');
+        return includePaused ? legacy : legacy.filter(entry => entry.paused !== true);
     }
 
     async catalog(store, manifest) {

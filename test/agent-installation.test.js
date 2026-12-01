@@ -147,49 +147,6 @@ test('分支往返刷新检测规则状态，拒绝过期的写入预览', async
     assert.equal(await fs.readFile(agents, 'utf8'), installed);
 });
 
-test('OpenSpec 基础规范和手册从应用副本接入，跨工作树共用且随发布完整更新', async t => {
-    const id = 'openspec-driven-development';
-    const f = await fixture(t, { id });
-    const guide = 'agent-workbench/openspec-opsx-guide.md';
-    const text = '# 使用 OpenSpec 进行规范驱动开发\n\n[团队 OPSX 使用手册](' + guide + ')\n';
-    const source = path.join(f.catalogRoot, 'rule.md');
-    const manual = path.join(f.catalogRoot, guide);
-    f.item.versions[0].guide = guide;
-    await fs.mkdir(path.dirname(manual));
-    await fs.writeFile(source, text);
-    await fs.writeFile(manual, '# 第一版\n');
-    f.service.resolveNode = async () => { throw new Error('规则无需部署 Node.js 运行时'); };
-    f.git('remote', 'add', 'origin', 'git@github.com:team/game.git');
-    const secondRoot = path.join(f.home, 'linked');
-    f.git('worktree', 'add', '-b', 'linked', secondRoot);
-    let activeRoot = f.root;
-    f.service.capabilities.context = (projectId, host) => ({ projectId, root: activeRoot, host });
-
-    const plan = await f.update('install', 'dsh');
-    const entry = plan.files.find(file => file.path.endsWith('/.dsh/AGENTS.md'));
-    const guideCopy = plan.files.find(file => file.section === '团队 OPSX 使用手册');
-    assert.ok(entry && guideCopy);
-    assert.match(await fs.readFile(entry.path, 'utf8'), /github\.com\/team\/game/);
-    assert.equal(await fs.readFile(guideCopy.path, 'utf8'), '# 第一版\n');
-    assert.equal(f.git('status', '--porcelain'), '');
-
-    activeRoot = secondRoot;
-    assert.equal((await f.inspect('dsh')).state, 'installed');
-    assert.equal((await f.inspect('codex')).state, 'available');
-    f.item.latest = '1.1.0';
-    f.item.versions.unshift({ ...f.item.versions[0], version: '1.1.0' });
-    await fs.writeFile(manual, '# 第二版\n');
-    assert.deepEqual((await f.inspect('dsh')).updateReasons, ['capability']);
-    await f.update('update', 'dsh');
-    assert.equal(await fs.readFile(guideCopy.path, 'utf8'), '# 第二版\n');
-    assert.equal(f.git('-C', secondRoot, 'status', '--porcelain'), '');
-    await f.update('remove', 'dsh');
-    await assert.rejects(fs.stat(entry.path), { code: 'ENOENT' });
-    await assert.rejects(fs.stat(guideCopy.path), { code: 'ENOENT' });
-    activeRoot = f.root;
-    assert.equal((await f.inspect('dsh')).state, 'available');
-});
-
 test('原生入口只覆盖目标 Skill，解除接入恢复原值', async t => {
     const f = await fixture(t, { id: 'example', kind: 'skill', source: 'sample/SKILL.md' });
     await fs.writeFile(path.join(f.catalogRoot, 'sample/SKILL.md'), '---\nname: example\ndescription: Fixture\n---\n\nNew skill.\n');

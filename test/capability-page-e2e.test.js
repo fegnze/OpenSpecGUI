@@ -9,147 +9,6 @@ var test = require('node:test');
 var ui = require('./ui-test-helpers');
 var createUiFixture = require('./ui-fixture').createUiFixture;
 
-test('Electron 在基础规范详情内检查并安装团队基线 OpenSpec 与全局 Skills', { timeout: 45000 }, async function () {
-    var fixture = await createUiFixture();
-    var launched;
-    var bin = path.join(fixture.root, '.local', 'bin');
-    var release = path.join(bin, 'release-install');
-    try {
-        var version = require('../src/core/openspec-baseline').version;
-        var project = fixture.primaryProject;
-        var manifestFile = path.join(project, 'package.json');
-        var manifest = JSON.parse(await fs.readFile(manifestFile, 'utf8'));
-        await fs.mkdir(bin, { recursive: true });
-        await fs.writeFile(path.join(bin, 'node'), '#!/bin/sh\nprintf "v22.23.5\\n"\n', { mode: 0o700 });
-        var executable = path.join(bin, 'openspec');
-        await fs.writeFile(executable, '#!/bin/sh\nprintf "1.8.0\\n"\n', { mode: 0o700 });
-        // 安装后的 CLI 模拟官方 init --scope global：把 Skills 写到 HOME 并为 Claude Code 建立链接。
-        var installedCli = [
-            '#!/bin/sh',
-            'case "$1" in',
-            '  --version) printf "' + version + '\\n" ;;',
-            '  init)',
-            '    case "$*" in "init --scope global --tools claude,codex,dsh --no-animation"*) ;; *) exit 3 ;; esac',
-            '    lock=""',
-            '    for name in openspec openspec-propose openspec-explore openspec-apply-change openspec-update-change openspec-sync-specs openspec-archive-change; do',
-            '      mkdir -p "$HOME/.agents/skills/$name" && printf "name: %s\\n" "$name" > "$HOME/.agents/skills/$name/SKILL.md"',
-            '      lock="$lock${lock:+,}\\"$name\\":{\\"ref\\":\\"v' + version + '\\"}"',
-            '    done',
-            '    printf "{\\"skills\\":{%s}}" "$lock" > "$HOME/.agents/.skill-lock.json"',
-            '    if [ -d "$HOME/.claude" ]; then mkdir -p "$HOME/.claude/skills" && ln -sfn "$HOME/.agents/skills/openspec" "$HOME/.claude/skills/openspec"; fi',
-            '    ;;',
-            '  *) exit 2 ;;',
-            'esac'
-        ].join('\n');
-        await fs.writeFile(path.join(fixture.root, 'installed-openspec'), installedCli, { mode: 0o700 });
-        await fs.writeFile(path.join(bin, 'npm'), [
-            '#!/bin/sh',
-            'bin=${0%/npm}',
-            'case "$1" in',
-            '  --version) printf "10.0.0\\n" ;;',
-            '  prefix) printf "%s\\n" "${bin%/bin}" ;;',
-            '  install)',
-            '    for package in "$@"; do :; done',
-            '    [ "$package" = "@fission-ai/openspec@' + version + '" ] || exit 2',
-            '    if mkdir "$bin/first-attempt" 2>/dev/null; then exit 1; fi',
-            '    until [ -e "$bin/release-install" ]; do sleep 0.05; done',
-            '    cp "$HOME/installed-openspec" "$bin/openspec"',
-            '    ;;',
-            '  *) exit 2 ;;',
-            'esac'
-        ].join('\n'), { mode: 0o700 });
-
-        launched = await ui.launchWorkbench(fixture, { path: [bin, '/usr/bin', '/bin'].join(path.delimiter) });
-        var page = launched.page;
-        await ui.addFixtureProjects(page, fixture);
-        await page.locator('.sidebar [data-route="binding"]').click();
-        var capability = page.locator('.cap-page');
-        await capability.getByRole('tab', { name: '基础规范', exact: true }).click();
-        await capability.getByRole('button', { name: '使用 OpenSpec 进行规范驱动开发', exact: true }).click();
-        var dependencies = capability.getByRole('region', { name: 'OpenSpec 依赖', exact: true });
-        var check = dependencies.getByRole('button', { name: '一键检查', exact: true });
-        var install = dependencies.locator('.cap-opsx-install');
-        await dependencies.getByText('团队基线 ' + version, { exact: true }).waitFor();
-        await dependencies.getByText(/OpenSpec CLI 1\.8\.0 版本不匹配/).waitFor();
-        assert.match(await dependencies.textContent(), /全局 Skills 未安装/);
-        assert.doesNotMatch(await dependencies.textContent(), /项目内 CLI|需迁移/);
-        assert.equal(await install.textContent(), '一键升级');
-        var copyPrompt = dependencies.getByRole('button', { name: '复制 Agent 提示词', exact: true });
-        assert.equal(await copyPrompt.isVisible(), true);
-        assert.equal(await install.isEnabled(), true);
-
-        await page.setViewportSize({ width: 820, height: 640 });
-        var dependencyBox = await dependencies.boundingBox();
-        var bindingsBox = await capability.locator('.cap-binding').boundingBox();
-        assert.ok(dependencyBox.y + dependencyBox.height <= bindingsBox.y);
-        await ui.assertNoPageOverflow(page, '窄窗口 OpenSpec 依赖详情');
-        await check.focus();
-        await page.keyboard.press('Tab');
-        assert.equal(await install.evaluate(node => node === document.activeElement), true);
-
-        await fs.writeFile(executable, '#!/bin/sh\nprintf "1.6.0\\n"\n');
-        await check.click();
-        await dependencies.getByText(/OpenSpec CLI 1\.6\.0 版本不匹配/).waitFor();
-        await install.click();
-        await dependencies.getByText('安装失败', { exact: true }).waitFor();
-        assert.equal(await install.isEnabled(), true);
-        await install.click();
-        await dependencies.getByText('正在安装', { exact: true }).waitFor();
-        assert.equal(await check.isEnabled(), false);
-        assert.equal(await install.isEnabled(), false);
-        await fs.writeFile(release, '');
-        await dependencies.getByText('依赖已就绪', { exact: true }).waitFor();
-        assert.match(await dependencies.textContent(), new RegExp('OpenSpec CLI ' + version.replace(/\./g, '\\.') + ' 可用'));
-        assert.match(await dependencies.textContent(), new RegExp('全局 Skills ' + version.replace(/\./g, '\\.') + ' 可用'));
-        assert.equal(await check.isEnabled(), true);
-        assert.equal(await install.isEnabled(), false);
-        await fs.stat(path.join(fixture.root, '.agents', 'skills', 'openspec', 'SKILL.md'));
-
-        // 项目仍锁定旧版时提供一键迁移：先列出仓库改动，确认后移除项目依赖并改用全局接入。
-        manifest.devDependencies = { '@fission-ai/openspec': '1.8.0' };
-        await fs.writeFile(manifestFile, JSON.stringify(manifest));
-        await capability.getByRole('button', { name: '刷新状态', exact: true }).click();
-        await dependencies.getByText('项目自带接入 1.8.0 · 需迁移', { exact: true }).waitFor();
-        var migrate = dependencies.getByRole('button', { name: '一键迁移', exact: true });
-        await migrate.waitFor();
-        assert.equal(await migrate.getAttribute('class'), await install.getAttribute('class'));
-        assert.equal(await migrate.isEnabled(), true);
-        await migrate.click();
-        await dependencies.getByText(/从 package\.json 移除 @fission-ai\/openspec/).waitFor();
-        await dependencies.getByRole('button', { name: '取消', exact: true }).click();
-        assert.equal(await migrate.isVisible(), true);
-        await migrate.click();
-        await dependencies.getByRole('button', { name: '确认迁移', exact: true }).click();
-        await dependencies.getByText('依赖已就绪', { exact: true }).waitFor();
-        assert.match(await dependencies.textContent(), /已迁移到工作台接入/);
-        assert.equal(await copyPrompt.isVisible(), true, '迁移后仍可复制提示词处理项目特有残留');
-        await copyPrompt.click();
-        await dependencies.getByText(/已复制。粘贴到/).waitFor();
-        assert.equal(JSON.parse(await fs.readFile(manifestFile, 'utf8')).devDependencies['@fission-ai/openspec'], undefined);
-        assert.equal(await install.isEnabled(), false);
-        assert.equal(await install.textContent(), '一键安装');
-
-        await page.setViewportSize({ width: 1280, height: 800 });
-        await page.locator('#project-picker-button').click();
-        await page.getByRole('option', { name: /empty-specs/ }).click();
-        await page.locator('#openspec-nav [data-route="overview"][aria-current="page"]').waitFor();
-        await page.locator('.sidebar [data-route="binding"]').click();
-        await capability.getByRole('tab', { name: '基础规范', exact: true }).click();
-        await capability.getByRole('button', { name: '使用 OpenSpec 进行规范驱动开发', exact: true }).click();
-        await dependencies.getByText('依赖已就绪', { exact: true }).waitFor();
-        assert.doesNotMatch(await dependencies.textContent(), /需迁移/);
-        assert.equal(await check.isEnabled(), true);
-        assert.equal(await install.isEnabled(), false);
-        await ui.assertBackgroundState(launched.electronApp);
-    } finally {
-        if (launched) {
-            await fs.writeFile(release, '');
-            await launched.electronApp.close();
-        }
-        await fixture.cleanup();
-    }
-});
-
 test('Electron 在详情页配置未接入能力，并共用工作树的飞书缺陷设置', { timeout: 60000 }, async function () {
     var fixture = await createUiFixture();
     var launched;
@@ -300,14 +159,12 @@ test('Electron 在详情页配置未接入能力，并共用工作树的飞书�
         assert.equal(await categoryTab('基础规范').getAttribute('aria-selected'), 'true');
         assert.equal(await categoryTab('基础规范').evaluate(function (node) { return node === document.activeElement; }), true);
         var ruleTab = area.getByRole('tabpanel', { name: '基础规范' });
-        var opsxRule = ruleTab.locator('[data-capability-id="openspec-driven-development"]');
-        await opsxRule.getByRole('button', { name: '使用 OpenSpec 进行规范驱动开发', exact: true }).click();
-        var guide = panel.locator('details').filter({ has: page.getByText('团队 OPSX 使用手册', { exact: true }) });
-        await guide.waitFor();
-        assert.equal(await guide.getAttribute('open'), null);
-        await guide.getByText('团队 OPSX 使用手册', { exact: true }).click();
-        await guide.getByText(/哪些任务必须走 OPSX/).waitFor();
-        await panel.getByRole('button', { name: '返回能力列表' }).click();
+        // 试点能力已迁到提示词模式：不在旧接入方式的列表中，出现在能力矩阵里。
+        assert.equal(await ruleTab.locator('[data-capability-id="openspec-driven-development"]').count(), 0);
+        var promptRow = area.locator('.prompt-caps [data-prompt-capability-id="openspec-driven-development"]');
+        await promptRow.waitFor();
+        assert.equal(await promptRow.locator('[data-prompt-status]').count(), 3);
+        assert.equal(await ruleTab.locator('.cap-legacy-badge').first().textContent(), '旧接入方式');
         assert.equal(await ruleTab.locator('[data-capability-id="task-scope"], [data-capability-id="verify-changes"]').count(), 0);
         assert.equal(await table.locator('[data-capability-id="personal-rule"]').count(), 0);
         assert.equal(await area.locator('.cap-recovery').getAttribute('open'), null);

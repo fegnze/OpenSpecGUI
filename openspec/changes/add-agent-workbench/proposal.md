@@ -1,37 +1,31 @@
-# Proposal: 将 OpenSpec GUI 演进为团队 Agent 工作台
+# Proposal: 将 OpenSpec GUI 演进为 Agent Workbench 桌面外壳
 
 ## Why
 
-团队需要一个桌面应用为各项目准备并分发 Agent 能力。宿主从自己的原生入口加载已安装的能力，完成接入后可脱离工作台独立运行。现有 OpenSpec GUI 继续提供提案、规范和审阅归档。
+团队需要一个桌面应用，同时承载 Agent 能力分发和 OpenSpec 工作流。本变更负责应用外壳：更名、项目登记、侧栏结构、归档预检和 macOS 整包更新。
+
+> 本变更早期包含宿主安装式的能力接入设计，已由 `redesign-capability-distribution` 取代并从本变更移除，历史见 Git 记录。
 
 ## What Changes
 
-- 桌面应用更名为 Agent Workbench（Agent 工作台），更新 macOS 应用图标与侧栏品牌标识，沿用本机已有的项目、授权和登记的宿主入口。
-- 在同一个应用中支持现有 OpenSpec 项目和普通 Git 仓库。项目侧栏分设「Agent 配置」和「OpenSpec」，执行台、专项、规范、归档平铺，「能力绑定」提供团队目录、当前项目设置与按能力管理的宿主接入。
-- 维护者随工作台整包发布 Skills、MCP、Tools 和基础规范。各项目浏览同一份目录，在能力详情完成项目设置和授权，按宿主一键绑定并发起安装。工作台识别「能力更新」和「配置更新」，成员通过同一个「更新」操作，将当前能力内容和已就绪的项目配置一并覆盖到目标接入。
-- 已有能力的可编辑团队参数随包预填，CV 测试一服 MCP 的团队令牌从系统钥匙串读取。成员按字段覆盖或恢复团队预设。本机保存的覆盖优先于未来版本的预设，个人凭据独立保存。
-- 为 Codex、Claude Code 和 DeepSeek Harness 使用受支持的原生入口安装能力。完整 Skill、运行材料、安装配置及凭据引用留在工作台 App 及其用户数据之外。由各能力声明所需的宿主事件，旧版通用钩子用于迁移兼容。优先使用工作区外的宿主配置，必要时局部覆盖当前工作树中的冲突注册或设定，并保留可恢复记录。
-- 维护者为每项能力随包提供按宿主、版本及项目布局选择的接入方式和必要的专用程序。基础规范可定位宿主实际读取的项目上下文文件，在指定区段应用团队内容。
-- 成员可以主动刷新当前工作树的能力状态。切换 Git 分支后，工作台按当前文件及宿主配置重新核对四类能力的实际接入。验证入口集中在各能力详情，取消独立「钩子记录」页面。
-- 每个工作树分别为飞书文档和 Google Drive 保存一份授权与验证结果。成员按宿主接入后，可使用已授权的飞书文档操作，或在 Google Drive 管理文件并读写 Google Docs 正文。
-- 在飞书缺陷的能力详情同时展示项目配置和账号授权。工作台保管飞书应用凭据，预填团队映射服务的回调地址。工作台管理内置飞书缺陷 Skill 的项目绑定与运行环境，成员在 Agent 启动任务时选择具体缺陷和工作分支。
-- 以 OpenSpec 归档预检连接程序检查和人工审阅。桌面端沿用差异预览与确认，Agent 在受控入口执行项目原有的 OPSX 流程。
-- 目录、能力文件和内置连接适配器随 macOS 桌面应用整包发布。客户端从稳定的 HTTPS 地址检查版本，成员确认后更新应用。维护者先上传通过签名、公证和验证的各架构发行包，再发布指向它们的版本索引。
+- 桌面应用更名为 Agent Workbench（Agent 工作台），更新 macOS 应用图标与侧栏品牌标识，沿用本机已有的项目和个人授权。
+- 在同一应用中支持现有 OpenSpec 项目、普通 Git 仓库和 worktree，项目可用性与 OpenSpec 可用性分开判断。
+- 侧栏分设「Agent 配置」和「OpenSpec」，执行台、专项、规范、归档平铺；「Agent 配置」的内容由 `redesign-capability-distribution` 定义。
+- 提案详情按需查看 JSON 验收记录。
+- 桌面归档与受控 Agent 归档入口共用只读预检，桌面端保留原有差异预览、确认和事务边界。
+- 客户端从稳定的 HTTPS 地址检查版本，成员确认后更新应用；维护者先上传通过签名、公证和验证的各架构发行包，再发布指向它们的版本索引。
 
 ## Capabilities
 
 ### New Capabilities
 
-- `agent-capability-management`: 从统一目录按项目或 worktree 选用、配置和更新能力。
-- `agent-host-integration`: 本机宿主检测、可审阅的原生接入、按能力运行宿主事件及验证。
-
 ### Modified Capabilities
 
-- `project-registry`: 导入与发现普通 Git 仓库及 worktree，将项目可用性和 OpenSpec 可用性分开。
-- `desktop-workbench`: 在项目「能力绑定」提供受限的逐宿主操作，并支持应用内检查、下载和安装 macOS 整包更新。
-- `workbench-visual-system`: macOS 应用图标和侧栏使用用户指定的圆形徽章，系统图标配浅银灰渐变圆角底板。
-- `change-archive`: 增加与受控 Agent 归档入口共享的只读预检，保留桌面端原有审阅与事务边界。
+- `project-registry`: 导入与发现普通 Git 仓库及 worktree，项目可用性与 OpenSpec 可用性分开。
+- `desktop-workbench`: 侧栏分区、JSON 验收记录、应用内整包更新，以及项目切换和文件访问边界。
+- `workbench-visual-system`: macOS 应用图标和侧栏使用用户指定的圆形徽章。
+- `change-archive`: 桌面与受控 Agent 入口共用只读预检，保留桌面端原有的审阅与事务边界。
 
 ## Impact
 
-涉及 Electron 主进程、项目注册表、渲染导航、preload、归档预检和 macOS 更新分发。发行端复用 `release-packaging` 已有的分架构构建与包内源码校验。正式规范及协作记录继续由项目工作流管理。宿主安装和更新以本变更工件为准，侧栏分区可参考[早期界面评审稿](../../../docs/design/agent-workbench.md)。
+涉及 Electron 主进程、项目注册表、渲染导航、preload、归档预检和 macOS 更新分发。发行端复用 `release-packaging` 已有的分架构构建与包内源码校验。

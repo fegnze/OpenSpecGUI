@@ -1,0 +1,46 @@
+{
+    "id": "workbench-access",
+    "name": "Agent Workbench 本机接入",
+    "version": "1.0.0",
+    "kind": "rule",
+    "summary": "在宿主的全局上下文文档写入 Agent Workbench 入口，公开团队能力索引。",
+    "whenToUse": "每个宿主接入一次；入口版本变化时升级。",
+    "strength": "resident",
+    "scope": {
+        "type": "generic"
+    },
+    "params": {},
+    "targetStates": [
+        {
+            "id": "T1",
+            "description": "宿主全局上下文文档包含当前版本的 Agent Workbench 入口区块，且只出现一次。"
+        }
+    ],
+    "verification": [
+        {
+            "id": "V1",
+            "target": "T1",
+            "description": "重新读取全局上下文文档，入口区块恰好出现一次，首行版本与本次版本一致。",
+            "probe": {
+                "type": "block"
+            }
+        }
+    ],
+    "prompts": {
+        "access": "prompts/access.md",
+        "upgrade": "prompts/upgrade.md",
+        "remove": "prompts/remove.md"
+    },
+    "block": "block.md",
+    "hosts": {
+        "codex": {
+            "type": "context-block"
+        },
+        "claude": {
+            "type": "context-block"
+        },
+        "dsh": {
+            "type": "context-block"
+        }
+    }
+}

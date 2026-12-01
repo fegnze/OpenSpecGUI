@@ -187,8 +187,8 @@ test('DSH 原生文档工具按模型步骤选择，并在调用时重查会话�
     assert.deepEqual(read.definition.parameters.required, ['document']);
     assert.equal(read.definition.parameters.properties.inspectComment, undefined);
     const inspection = { document: 'FixtureDoc0001', inspectComment: { blockId: 'FixtureBlock0001', commentId: '123' } };
-    await assert.rejects(inspect.definition.execute(inspection, context), /能力绑定页面连接文档服务/);
-    await assert.rejects(read.definition.execute(input, context), /能力绑定页面连接文档服务/);
+    await assert.rejects(inspect.definition.execute(inspection, context), /「Agent 配置」页面连接文档服务/);
+    await assert.rejects(read.definition.execute(input, context), /「Agent 配置」页面连接文档服务/);
     cwd = f.other;
     assert.equal(await read.when(step()), false);
     await assert.rejects(read.definition.execute(input, context), /没有启用此工具/);
@@ -216,7 +216,7 @@ test('DSH 原生文档工具按模型步骤选择，并在调用时重查会话�
         await assert.rejects(inspect.definition.execute(inspection, context), /工具不支持该参数/);
         await assert.rejects(read.definition.execute(inspection, context), /工具不支持该参数/);
         await assert.rejects(read.definition.execute(input, context), /需要当前工作台提供知识库功能/);
-        await assert.rejects(read.definition.execute({ document: inspection.document }, context), /能力绑定页面连接文档服务/);
+        await assert.rejects(read.definition.execute({ document: inspection.document }, context), /「Agent 配置」页面连接文档服务/);
         await assert.rejects(execute(f.userData, services, 'dsh', { action: 'call', cwd, name: read.definition.name, arguments: inspection }), /工具不支持该参数/);
     }
 });

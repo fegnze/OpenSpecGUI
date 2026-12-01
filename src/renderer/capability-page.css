@@ -178,3 +178,32 @@
     .cap-categories .secondary-command { padding-inline:8px; }
     .cap-filters input { width:118px; }
 }
+
+/* prompt 模式能力：本机接入、状态矩阵和详情 */
+.prompt-caps { display:grid; gap:14px; margin:14px 0 18px; }
+.prompt-caps h2 { font-size:var(--text-md, 15px); margin:0 0 6px; }
+.prompt-caps h3 { font-size:var(--text-sm); color:var(--muted); font-weight:600; margin:12px 0 6px; }
+.prompt-caps-feedback:empty { display:none; }
+.prompt-caps-hosts { display:grid; gap:8px; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); }
+.prompt-caps-host { border:1px solid var(--line); border-radius:var(--radius-control, 6px); padding:8px 10px; background:var(--surface); min-width:0; }
+.prompt-caps-host-title { display:flex; flex-wrap:wrap; align-items:center; gap:6px 8px; }
+.prompt-caps-path, .prompt-caps-version, .prompt-caps-note { color:var(--muted); font-size:var(--text-sm); overflow-wrap:anywhere; }
+.prompt-caps-note { display:block; }
+.prompt-caps-reason { color:var(--muted); font-size:var(--text-sm); margin:6px 0 0; overflow-wrap:anywhere; }
+.prompt-caps-actions { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+.prompt-caps-actions:empty { display:none; }
+.prompt-caps-table { table-layout:fixed; width:100%; border-collapse:separate; border-spacing:0; font-size:var(--text-control); }
+.prompt-caps-table thead { background:var(--surface-muted); color:var(--muted); }
+.prompt-caps-table th { text-align:left; font-size:var(--text-sm); font-weight:500; border-top:1px solid var(--line); }
+.prompt-caps-table th, .prompt-caps-table td { border-bottom:1px solid var(--line); padding:6px 8px; vertical-align:middle; overflow-wrap:anywhere; }
+.prompt-caps-table tbody tr { cursor:pointer; }
+.prompt-caps-table tbody tr:hover { background:var(--surface-muted); }
+.prompt-caps-table tbody tr.is-selected { background:var(--blue-soft); }
+.prompt-caps-table .cap-col-name { width:30%; }
+.prompt-caps-detail { border:1px solid var(--line); border-radius:var(--radius-control, 6px); padding:12px; background:var(--surface); }
+.prompt-caps-detail[hidden] { display:none; }
+.prompt-caps-detail-head { display:flex; flex-wrap:wrap; align-items:baseline; gap:6px 10px; }
+.prompt-caps-detail-head button { margin-left:auto; }
+.prompt-caps-targets { margin:0; padding-left:18px; display:grid; gap:6px; font-size:var(--text-control); }
+.prompt-caps-targets ul { margin:4px 0 0; padding-left:16px; color:var(--muted); font-size:var(--text-sm); }
+.cap-legacy-badge { margin-left:6px; color:var(--muted); font-size:var(--text-sm); border:1px solid var(--line); border-radius:999px; padding:0 6px; white-space:nowrap; }

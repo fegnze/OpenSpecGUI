@@ -91,7 +91,6 @@
         var wikiDraft = null;
         var wikiSaving = false;
         var connectionView;
-        var dependencyCheck;
         var connectionReadId = 0;
         var connectionRevision = 0;
         var installReadId = 0;
@@ -117,7 +116,6 @@
             if (status.dataset.statusTone === 'danger' || status.dataset.statusTone === 'busy') { message(''); }
             namedPanelItem = null;
             connectionView = null;
-            dependencyCheck = null;
             dirtySettings.clear();
             panel.replaceChildren();
             panel.hidden = true;
@@ -979,8 +977,7 @@
                 panel.append(element('p', '工具来源  ' + (tools[item.toolType] || '应用内置'), 'cap-detail'));
             }
             var settings = element('div', null, 'cap-settings-mount');
-            var hasOpsxDependencies = item.id === 'openspec-driven-development' && !item.retired && options.bridge.openspecDependencies;
-            if (!hasOpsxDependencies) { panel.append(settings); }
+            panel.append(settings);
             var shown = sourceOf(item);
             if (shown) { panel.append(sourceDetails(item, shown)); }
             var guideContent = item.versions.find(function (version) { return version.version === item.latest; })?.guideContent;
@@ -995,140 +992,9 @@
                 });
                 panel.append(guide);
             }
-            if (hasOpsxDependencies) {
-                panel.append(settings);
-                renderOpsxDependencies(settings, serial);
-            }
             panel.append(bindings);
             renderHostBindings(hostList, item);
             if (!item.retired) { syncPanelSettings(item); }
-        }
-
-        function renderOpsxDependencies(mount, id) {
-            var api = options.bridge.openspecDependencies;
-            var section = element('section', null, 'cap-inline-settings cap-opsx-dependencies');
-            var summary = element('div');
-            var heading = element('h2', 'OpenSpec 依赖');
-            heading.id = 'cap-opsx-dependencies-heading';
-            section.setAttribute('aria-labelledby', heading.id);
-            var statusRow = element('div', null, 'cap-opsx-dependency-status');
-            statusRow.setAttribute('role', 'status');
-            var details = element('p', '', 'cap-detail cap-opsx-dependency-details');
-            var feedback = element('p', '', 'cap-opsx-dependency-feedback');
-            feedback.setAttribute('role', 'status');
-            summary.append(heading, statusRow, details, feedback);
-            section.append(summary);
-            var buttons = actions(section);
-            var check = button('一键检查', function () { runDependencyAction('check'); });
-            var install = button('一键安装', function () {
-                if (result?.repoPlan) { showReview(); } else { runDependencyAction('install'); }
-            }, true);
-            install.classList.add('cap-opsx-install');
-            // 一键操作覆盖不到的项目特有残留，交给成员自己的 Agent 按提示词处理。
-            var copyPrompt = button('复制 Agent 提示词', function () {
-                if (!result?.agentPrompt) { return; }
-                options.bridge.clipboard.write(result.agentPrompt).then(function () {
-                    if (!section.isConnected) { return; }
-                    feedback.textContent = '已复制。粘贴到 Codex、Claude Code 或 DeepSeek Harness 的新会话，让 Agent 完成项目内的清理和校验。';
-                    setStatusTone(feedback, 'pending');
-                }, function (error) {
-                    if (!section.isConnected) { return; }
-                    feedback.textContent = problem(error);
-                    setStatusTone(feedback, 'danger');
-                });
-            });
-            copyPrompt.classList.add('cap-opsx-prompt');
-            copyPrompt.hidden = true;
-            buttons.append(check, install, copyPrompt);
-            var actionLabels = { install: '一键安装', upgrade: '一键升级', migrate: '一键迁移', init: '一键接入' };
-            // 会修改仓库的迁移或接入，先列出改动并由成员确认。
-            var review = element('div', null, 'cap-opsx-review');
-            review.hidden = true;
-            var reviewTitle = element('p', '', 'cap-detail');
-            var reviewList = element('ul', null, 'cap-opsx-review-list');
-            var reviewActions = element('div', null, 'cap-actions');
-            var cancelReview = button('取消', function () { review.hidden = true; install.hidden = false; install.focus(); });
-            var confirmReview = button('确认', function () {
-                review.hidden = true;
-                install.hidden = false;
-                runDependencyAction('install', result.repoPlan.fingerprint);
-            }, true);
-            reviewActions.append(cancelReview, confirmReview);
-            review.append(reviewTitle, reviewList, reviewActions);
-            summary.append(review);
-
-            function showReview() {
-                var migrate = result.repoPlan.kind === 'migrate';
-                reviewTitle.textContent = (migrate ? '迁移' : '接入') + '会修改当前工作树，完成后请审阅并提交：';
-                reviewList.replaceChildren.apply(reviewList, result.repoPlan.changes.map(function (change) { return element('li', change.text); }));
-                confirmReview.textContent = migrate ? '确认迁移' : '确认接入';
-                install.hidden = true;
-                review.hidden = false;
-                confirmReview.focus();
-            }
-
-            var result;
-            var busy = false;
-            var statuses = { ready: '可用', missing: '未安装', mismatch: '版本不匹配', unavailable: '不可用', 'path-required': '需配置 PATH',
-                incomplete: '不完整' };
-
-            function toolSummary(label, entry) {
-                if (!entry) { return null; }
-                var version = entry.version ? ' ' + entry.version : '';
-                var required = entry.required && entry.status !== 'ready' ? '（要求 ' + entry.required + '）' : '';
-                return label + version + ' ' + (statuses[entry.status] || statuses.unavailable) + required;
-            }
-
-            async function runDependencyAction(action, plan) {
-                if (busy) { return; }
-                review.hidden = true;
-                install.hidden = false;
-                busy = true;
-                check.disabled = true;
-                install.disabled = true;
-                var installing = action === 'install';
-                statusRow.replaceChildren(statusPill(installing ? '正在安装' : '正在检查', 'busy'));
-                feedback.textContent = '';
-                try {
-                    var request = { projectId: options.projectId };
-                    if (plan) { request.plan = plan; }
-                    result = await api[action](request);
-                    if (!valid(id) || !section.isConnected) { return; }
-                    var label = '依赖待处理';
-                    var tone = 'pending';
-                    if (result.installing) { label = '正在安装'; tone = 'busy'; }
-                    else if (result.installFailed) { label = '安装失败'; tone = 'danger'; }
-                    else if (result.ready) { label = '依赖已就绪'; tone = 'success'; }
-                    else if (result.confirmRequired) { label = '待确认'; }
-                    statusRow.replaceChildren(statusPill(label, tone));
-                    if (result.version) { statusRow.append(element('span', '团队基线 ' + result.version, 'cap-detail')); }
-                    if (result.project?.status === 'legacy') {
-                        statusRow.append(element('span', '项目自带接入' + (result.project.version ? ' ' + result.project.version : '') + ' · 需迁移', 'cap-detail'));
-                    }
-                    var entries = [toolSummary('本机 OpenSpec CLI', result.cli), toolSummary('全局 Skills', result.skills),
-                        toolSummary('项目内 CLI', result.projectCli), toolSummary('Node.js', result.node), toolSummary('npm', result.npm)];
-                    details.textContent = entries.filter(Boolean).join(' · ');
-                    feedback.textContent = result.message || '';
-                    setStatusTone(feedback, tone);
-                } catch (error) {
-                    if (!valid(id) || !section.isConnected) { return; }
-                    statusRow.replaceChildren(statusPill(installing ? '安装失败' : '检查失败', 'danger'));
-                    feedback.textContent = problem(error);
-                    setStatusTone(feedback, 'danger');
-                } finally {
-                    busy = false;
-                    if (valid(id) && section.isConnected) {
-                        check.disabled = false;
-                        install.disabled = !result?.canInstall || result.installing;
-                        install.textContent = actionLabels[result?.action] || actionLabels.install;
-                        copyPrompt.hidden = !result?.agentPrompt || (result.ready && !result.repoChanged);
-                    }
-                }
-            }
-
-            mount.append(section);
-            dependencyCheck = function () { return runDependencyAction('check'); };
-            dependencyCheck();
         }
 
         function syncPanelSettings(item) {
@@ -1258,7 +1124,7 @@
                 link.className = 'cap-item-link';
                 link.setAttribute('aria-pressed', String(selected));
                 name.className = 'cap-col-name';
-                name.append(link);
+                name.append(link, element('span', '旧接入方式', 'cap-legacy-badge'));
                 var state = row.insertCell();
                 state.className = 'cap-col-state';
                 var bound = boundHosts(item);
@@ -1350,11 +1216,16 @@
 
         var header = element('header', null, 'collection-header cap-header');
         var heading = element('div');
-        heading.append(element('span', options.projectName, 'project-context'), element('h1', '能力绑定'));
+        heading.append(element('span', options.projectName, 'project-context'), element('h1', 'Agent 配置'));
         var headerActions = actions(header);
         headerActions.append(button('刷新状态', refresh));
         header.prepend(heading);
         overview.append(header);
+        var promptSection = window.OpenSpecPromptCapabilities && options.bridge.promptCapabilities
+            ? window.OpenSpecPromptCapabilities.create({ bridge: options.bridge }) : null;
+        if (promptSection) { overview.append(promptSection.root); }
+        var legacyHeading = element('h2', '旧接入方式的能力', 'cap-legacy-heading');
+        overview.append(legacyHeading, element('p', '以下能力仍由工作台直接接入宿主，冻结功能扩展，后续逐项迁移到提示词模式。', 'cap-detail'));
         var line = element('div', null, 'cap-toolbar');
         categoryBar.setAttribute('role', 'tablist');
         categoryBar.setAttribute('aria-label', '能力类别');
@@ -1440,16 +1311,20 @@
         unmount.observe(options.page, { childList: true });
         function refresh() {
             var projectConnection = connectionView?.reload();
-            return Promise.all([load(), loadInstallations(), projectConnection, dependencyCheck?.()]);
+            return Promise.all([load(), loadInstallations(), projectConnection, promptSection?.reload()]);
         }
         refresh();
-        return { root: root, refresh: refresh };
+        return { root: root, refresh: refresh, promptSection: promptSection };
     }
 
     window.OpenSpecCapabilityPage = {
         show: function (options) {
             var key = JSON.stringify([options.view, options.projectId]);
-            if (active && active.key === key && active.root.isConnected) { return; }
+            if (active && active.key === key && active.root.isConnected) {
+                // 回到页面时按最新记录和版本重新判定 prompt 能力的状态。
+                if (active.promptSection) { active.promptSection.reload(); }
+                return;
+            }
             active = workspace(options);
             active.key = key;
         },

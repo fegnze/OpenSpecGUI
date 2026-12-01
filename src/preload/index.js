@@ -20,9 +20,16 @@ contextBridge.exposeInMainWorld('openSpecGUI', Object.freeze({
         apply: function (request) { return invoke('capabilities:apply', request); },
         defectConfig: function (request) { return invoke('capabilities:defect-config', request); }
     }),
-    openspecDependencies: Object.freeze({
-        check: function (request) { return invoke('openspec-dependencies:check', request); },
-        install: function (request) { return invoke('openspec-dependencies:install', request); }
+    promptCapabilities: Object.freeze({
+        list: function () { return invoke('prompt-capabilities:list', {}); },
+        detail: function (id) { return invoke('prompt-capabilities:detail', { id: id }); },
+        prompt: function (request) { return invoke('prompt-capabilities:prompt', request); },
+        copy: function (request) { return invoke('prompt-capabilities:copy', request); },
+        onChanged: function (callback) {
+            var listener = function () { callback(); };
+            ipcRenderer.on('prompt-capabilities:changed', listener);
+            return function () { ipcRenderer.removeListener('prompt-capabilities:changed', listener); };
+        }
     }),
     connections: Object.freeze({
         status: function (request) { return invoke('connections:status', request); },

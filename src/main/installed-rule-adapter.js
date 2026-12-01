@@ -3,18 +3,9 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
-const { resolveConfigDirectory } = require('./local-config');
-const { gitMarker, projectGit } = require('./installed-skill-ignore');
 
 const MAX_CONTEXT_BYTES = 512 * 1024;
 const CAPABILITY_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-const OPENSPEC_RULE_ID = 'openspec-driven-development';
-const OPENSPEC_GUIDE_FILE = 'agent-workbench/openspec-opsx-guide.md';
-const USER_RULE_PROFILES = {
-    codex: ['CODEX_HOME', '.codex', 'AGENTS.md'],
-    claude: ['CLAUDE_CONFIG_DIR', '.claude', 'CLAUDE.md'],
-    dsh: ['DSH_HOME', '.dsh', 'AGENTS.md']
-};
 
 function inside(root, target) {
     const relative = path.relative(root, target);
@@ -249,164 +240,6 @@ function planRemoval(root, target, id, previous) {
     return [{ path: target.path, before: content, after: restoredContent(content, range, previous), section: previous.heading }];
 }
 
-function remoteIdentity(remote) {
-    const scp = /^(?:[^@\s/:]+@)?([a-z\d.-]+):([^/].*)$/i.exec(remote);
-    let server;
-    let repository;
-    if (scp) {
-        [, server, repository] = scp;
-    } else {
-        let address;
-        try { address = new URL(remote); } catch { return null; }
-        if (!['https:', 'http:', 'git:', 'ssh:'].includes(address.protocol)) { return null; }
-        const standardPort = { 'ssh:': '22', 'git:': '9418' }[address.protocol];
-        server = address.port && address.port !== standardPort ? address.host : address.hostname;
-        repository = address.pathname.replace(/^\//, '');
-    }
-    server = server.toLowerCase();
-    repository = repository.replace(/\/+$/, '').replace(/\.git$/i, '');
-    const segments = repository.split('/');
-    if (segments.length < 2 || segments.some(segment => !/^[a-z\d_.-]+$/i.test(segment) || ['.', '..'].includes(segment))) {
-        return null;
-    }
-    return 'repo:' + server + '/' + (server === 'github.com' ? repository.toLowerCase() : repository);
-}
-
-/** 为用户级规则返回跨分支、跨检出的项目标识。 */
-async function projectRuleIdentity(root) {
-    const git = await gitMarker(root);
-    if (git?.isDirectory() || git?.isFile()) {
-        const remote = await projectGit(root, ['config', '--local', '--no-includes', '--get', 'remote.origin.url'])
-            .catch(error => { if (error.code !== 1) { throw error; } return null; });
-        const identity = remote && remoteIdentity(remote.stdout.trim());
-        if (identity) { return identity; }
-        if (git.isFile()) {
-            const { stdout } = await projectGit(root, ['rev-parse', '--path-format=absolute', '--git-common-dir']);
-            const common = stdout.replace(/\r?\n$/, '');
-            if (path.basename(common) === '.git') { return 'name:' + path.basename(path.dirname(common)); }
-        }
-    }
-    return 'name:' + path.basename(root);
-}
-
-async function userRuleProfile(host, home, env) {
-    const config = USER_RULE_PROFILES[host];
-    if (!config || !path.isAbsolute(home ?? '')) { throw ruleError('无法确定宿主用户规则目录。'); }
-    const [variable, fallback] = config;
-    const directory = env?.[variable]?.trim() || path.join(home, fallback);
-    if (!path.isAbsolute(directory)) { throw ruleError('请为 ' + variable + ' 设置绝对路径后重试。'); }
-    return resolveConfigDirectory(directory);
-}
-
-const readUserRule = (profile, name) => readEntry(profile, name, '宿主用户配置目录');
-
-async function userRuleEntry(profile, host) {
-    if (host === 'codex') {
-        const override = await readUserRule(profile, 'AGENTS.override.md');
-        if (override.content?.trim()) { return override; }
-    }
-    return readUserRule(profile, USER_RULE_PROFILES[host][2]);
-}
-
-function scopedRuleText(text, identity, guidePath) {
-    const heading = sourceHeading(text);
-    if (!heading || !text.includes(OPENSPEC_GUIDE_FILE)) { throw ruleError('随包 OpenSpec 规则缺少标题或手册入口。'); }
-    const name = identity.slice(identity.indexOf(':') + 1);
-    const scope = identity.startsWith('repo:')
-        ? '仅当当前仓库的 Git origin 对应 ' + JSON.stringify(name) + ' 时应用本区段。比较仓库标识时忽略访问协议、认证信息及 .git 后缀。'
-        : '仅当当前项目的根目录名为 ' + JSON.stringify(name) + ' 且无法取得可用的 Git origin 标识时应用本区段。linked worktree 以主工作树的目录名识别。';
-    const body = text.trim().split(/\r?\n/);
-    body.splice(1, 0, '', scope);
-    return body.join('\n').replaceAll(OPENSPEC_GUIDE_FILE, guidePath);
-}
-
-async function userRuleTargets({ root, host, home, env, previous, identity }) {
-    const [profile, repo] = await Promise.all([userRuleProfile(host, home, env), identity ?? projectRuleIdentity(root)]);
-    if (previous && (previous.profile !== profile || previous.identity !== repo)) {
-        throw ruleError('宿主配置目录或仓库标识已变更，请切换回原接入环境。');
-    }
-    const key = createHash('sha256').update(repo).digest('hex');
-    const id = OPENSPEC_RULE_ID + '-' + key;
-    const guidePath = 'agent-workbench/' + key + '/openspec-opsx-guide.md';
-    const guideTarget = await readUserRule(profile, guidePath);
-    if (guideTarget.entry !== guideTarget.path) { throw ruleError('OpenSpec 使用手册目标需要是普通文件。'); }
-    return { profile, repo, id, guidePath, guideTarget };
-}
-
-async function planUserRule(input) {
-    const { host, previous, remove, text, guide } = input;
-    if (remove && !previous) { return { edits: [], evidence: [], installation: null, sharedHosts: [] }; }
-    const { profile, repo, id, guidePath, guideTarget } = await userRuleTargets(input);
-    const evidence = [revision(guideTarget)];
-    const edits = [];
-    const oldTarget = previous && await readUserRule(profile, previous.relativePath);
-    if (oldTarget) { evidence.push(revision(oldTarget)); }
-    if (remove) {
-        if (guideTarget.content !== null && revision(guideTarget).digest !== previous.guideDigest) {
-            throw ruleError('OpenSpec 使用手册已被手动修改，无法按接入记录移除。');
-        }
-        edits.push(...planRemoval(profile, oldTarget, id, previous));
-        if (guideTarget.content !== null) {
-            edits.push({ path: guideTarget.path, before: guideTarget.content, after: null, section: '团队 OPSX 使用手册' });
-        }
-        return { edits, evidence, installation: null, sharedHosts: [] };
-    }
-    if (typeof guide !== 'string' || !guide.trim() || guide.includes('\0') || Buffer.byteLength(guide) > MAX_CONTEXT_BYTES) {
-        throw ruleError('随包 OpenSpec 使用手册内容无效。');
-    }
-    if (!previous && guideTarget.content !== null) { throw ruleError('OpenSpec 使用手册目标已有文件。'); }
-    const target = await userRuleEntry(profile, host);
-    const relativePath = path.relative(profile, target.path);
-    const sameTarget = oldTarget?.path === target.path;
-    if (oldTarget && !sameTarget) { edits.push(...planRemoval(profile, oldTarget, id, previous)); }
-    if (!sameTarget) { evidence.push(revision(target)); }
-    const before = target.content ?? '';
-    const eol = localEol(before);
-    const body = scopedRuleText(text, repo, guidePath);
-    const block = makeBlock(id, body, eol);
-    const range = managedRange(before, id);
-    const heading = sourceHeading(text);
-    const guideDigest = createHash('sha256').update(guide).digest('hex');
-    let installation = { relativePath, block, eol, hosts: [], heading, profile, identity: repo, guideDigest };
-    let after;
-    if (range) {
-        if (!sameTarget) { throw ruleError('当前规则区段缺少可核对的接入记录。'); }
-        after = splice(before, range, block);
-        installation = { ...previous, ...installation };
-    } else {
-        if (fencedRanges(before).some(({ end }) => end === Infinity)) {
-            throw ruleError('规则文件包含未闭合的 Markdown 围栏。');
-        }
-        const separator = !before || before.endsWith(eol + eol) ? '' : (before.endsWith(eol) ? eol : eol + eol);
-        after = before + separator + block + eol;
-        installation = { ...installation, appended: true, separator, created: target.content === null };
-    }
-    if (Buffer.byteLength(after) > MAX_CONTEXT_BYTES) { throw ruleError('规则写入会超过宿主上下文文件的维护上限。'); }
-    if (guideTarget.content !== guide) {
-        edits.unshift({ path: guideTarget.path, before: guideTarget.content, after: guide, section: '团队 OPSX 使用手册' });
-    }
-    if (after !== target.content) { edits.push({ path: target.path, before: target.content, after, section: heading }); }
-    return { edits, evidence, installation, sharedHosts: [] };
-}
-
-async function inspectUserRule(input) {
-    const { host, installation } = input;
-    const { profile, id, guideTarget } = await userRuleTargets({ ...input, previous: installation });
-    const target = await userRuleEntry(profile, host);
-    if (target.path !== path.join(profile, installation.relativePath)) {
-        return { state: 'conflict', reason: '宿主当前加载的用户规则入口已变更。', path: target.entry };
-    }
-    const content = target.content ?? '';
-    const range = managedRange(content, id);
-    if (!range || guideTarget.content === null) {
-        return { state: 'missing', reason: '宿主用户规则区段或 OpenSpec 使用手册缺失。', path: target.entry };
-    }
-    if (content.slice(range.start, range.end) !== installation.block || revision(guideTarget).digest !== installation.guideDigest) {
-        return { state: 'conflict', reason: '宿主用户规则区段或 OpenSpec 使用手册已变化。', path: target.entry };
-    }
-    return { state: 'installed', path: target.entry };
-}
-
 /**
  * 为原生项目上下文生成规则安装或解除计划。工作台在提交时复核并写入计划。
  */
@@ -424,7 +257,6 @@ async function planRule(input) {
             throw ruleError('随应用发布的规则包含未闭合的 Markdown 围栏。');
         }
     }
-    if (capabilityId === OPENSPEC_RULE_ID) { return planUserRule(input); }
     if (!['codex', 'claude'].includes(host)) { throw ruleError('此宿主没有 Markdown 项目上下文接入方式。'); }
     const realRoot = await fs.realpath(root);
     if (remove) {
@@ -492,7 +324,6 @@ async function inspectRule(input) {
     const { root, host, capabilityId, installation } = input;
     if (!installation) { return { state: 'missing', reason: '当前没有规则安装记录。' }; }
     try {
-        if (capabilityId === OPENSPEC_RULE_ID) { return await inspectUserRule(input); }
         const realRoot = await fs.realpath(root);
         const anchor = installation.anchor ?? (installation.heading ? undefined : installation.original || undefined);
         const target = await placement(realRoot, host, capabilityId, anchor, [installation.heading].filter(Boolean));
@@ -511,4 +342,4 @@ async function inspectRule(input) {
     }
 }
 
-module.exports = { OPENSPEC_RULE_ID, OPENSPEC_GUIDE_FILE, projectRuleIdentity, planRule, inspectRule };
+module.exports = { planRule, inspectRule };

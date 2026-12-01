@@ -497,7 +497,7 @@ DocumentConnections.prototype.authorizedRequest = async function (provider, reco
 DocumentConnections.prototype.withAccessToken = function (provider, operation) {
     return this.exclusive(provider, 'agent-tool', async () => {
         var record = await this.read(provider);
-        if (!record) { throw new Error('请在工作台当前项目和宿主的能力绑定页面连接文档服务。'); }
+        if (!record) { throw new Error('请在工作台当前项目和宿主的「Agent 配置」页面连接文档服务。'); }
         return this.authorizedRequest(provider, record, operation);
     });
 };

@@ -536,7 +536,7 @@ test('独立 Electron 应用完成多项目任务工作流与视觉验收', { ti
         assert.equal(securityState.requireType, 'undefined');
         assert.deepEqual(securityState.apiKeys, [
             'agentInstall', 'attachments', 'capabilities', 'changes', 'clipboard', 'connections', 'documents',
-            'initiativeApp', 'initiatives', 'openspecDependencies', 'projects', 'workspace'
+            'initiativeApp', 'initiatives', 'projects', 'promptCapabilities', 'workspace'
         ]);
         await uiHelpers.assertNoSeriousA11yViolations(page, '文档阅读');
         await uiHelpers.assertNoPageOverflow(page, '文档阅读');
