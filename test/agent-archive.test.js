@@ -6,11 +6,9 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { HostLauncher } = require('../src/main/host-launcher');
-const { CapabilityRegistry } = require('../src/main/capability-registry');
 const { ChangeArchiveService } = require('../src/main/change-archive-service');
 const { readArchivePolicy } = require('../src/main/archive-binding-policy');
 const { createArchiveFixture } = require('./archive-fixture');
-const { createLegacyRuleCatalog } = require('./fixtures');
 
 async function setup(t, options) {
     const f = await createArchiveFixture(options);
@@ -144,17 +142,4 @@ test('Agent 保留与已写入规范冲突的外部内容并返回恢复记录',
     const retry = f.invoke(['--archive', 'preflight', f.changeId]);
     assert.equal(retry.status, 1);
     assert.equal(retry.result.recoveries[0].recordPath, blocked.recordPath);
-});
-
-test('已有变更验证绑定的 OpenSpec 工作树收到受控归档命令，同机其他宿主独立', async t => {
-    const f = await setup(t);
-    const catalogRoot = await createLegacyRuleCatalog(f.base);
-    const registry = new CapabilityRegistry({ userDataPath: f.userDataPath, catalogRoot, getActive: () => f.project });
-    const { planId } = await registry.preview({ operation: 'bind', id: 'verify-changes', version: '1.0.0',
-        host: 'codex', scope: 'project', projectId: f.project.id });
-    await registry.apply({ planId, projectId: f.project.id });
-    const start = JSON.stringify({ hook_event_name: 'SessionStart', cwd: f.root });
-    const ctx = f.invoke(['--host', 'codex'], f.root, start).result.hookSpecificOutput.additionalContext;
-    assert.match(ctx, /workbench-hook' --archive preflight/);
-    assert.equal(f.invoke(['--host', 'claude'], f.root, start).result, null);
 });

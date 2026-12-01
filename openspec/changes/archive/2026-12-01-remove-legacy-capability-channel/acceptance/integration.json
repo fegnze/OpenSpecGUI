@@ -1,0 +1,13 @@
+{
+  "change": "remove-legacy-capability-channel",
+  "recordedAt": "2026-12-01T14:16:22.448Z",
+  "workbenchVersion": "0.9.9",
+  "method": "以 Playwright 启动打包版（真实用户主目录、临时工作台数据），添加 WorldTourCasino 并打开「Agent 配置」",
+  "result": {
+    "access": "三宿主本机接入均 achieved",
+    "capabilities": "8 项能力 × 3 宿主全部 achieved",
+    "legacyList": "不再出现旧接入方式列表"
+  },
+  "tests": "全量 node 测试中除已知受负载影响的 Squirrel 更新测试外全部通过，该测试单独运行通过；视觉测试通过",
+  "archiveEntry": "Agent 归档入口启动器存在于用户数据 host-integration/bin/workbench-hook，agent-archive 测试 5 项通过"
+}

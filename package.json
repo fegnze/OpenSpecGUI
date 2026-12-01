@@ -1,7 +1,7 @@
 {
   "name": "agent-workbench",
   "productName": "Agent Workbench",
-  "version": "0.9.8",
+  "version": "0.9.9",
   "description": "A desktop workbench for team agent capabilities and OpenSpec projects",
   "main": "src/main/index.js",
   "private": true,

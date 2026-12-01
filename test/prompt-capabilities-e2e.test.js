@@ -34,7 +34,7 @@ test('「Agent 配置」展示本机接入和能力状态矩阵，按记录更�
         assert.match(await row.textContent(), /常驻/);
         assert.match(await row.textContent(), /当前项目不适用/);
         assert.equal(await row.locator('[data-prompt-status="not-installed"]').count(), 3);
-        assert.equal(await page.locator('.cap-legacy-heading').textContent(), '旧接入方式的能力');
+        assert.equal(await page.locator('.cap-legacy-heading').count(), 0);
 
         // Agent 写入入口区块和记录后，已打开的页面自动按新记录判定。
         var codexContext = path.join(fixture.root, '.codex', 'AGENTS.md');

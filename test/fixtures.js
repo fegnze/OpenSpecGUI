@@ -11,39 +11,6 @@ async function writeFile(root, relativePath, content) {
     return target;
 }
 
-async function createLegacyRuleCatalog(root) {
-    var catalogRoot = path.join(root, 'legacy-rule-catalog');
-    var entries = [
-        { id: 'task-scope', name: '任务范围', text: '# 保持任务范围\n' },
-        { id: 'verify-changes', name: '变更验证', text: '# 按影响范围验证变更\n' },
-        // 已迁到提示词模式的规范，保留旧版内容供旧接入方式的回归测试使用。
-        { id: 'portable-paths', name: '可移植的路径', text: "# 仓库文档使用可移植路径\n\n提交到仓库的文本用相对路径指向本工程中的文件。从当前文档或项目根解析路径，并遵守子项目的链接约定。跨仓库引用使用目标仓库名称和仓库内路径，或指向确定版本的仓库链接。个人检出路径留在本机配置中。\n" },
-        { id: 'archive-synced-specs', name: '归档前同步规范', text: "# 归档前同步正式规范\n\n归档前按项目的 OpenSpec 流程同步此提案的全部增量规范，完成严格校验，再核对归档预检结果。此规则作用于当前工作树的桌面归档和受控 Agent 归档入口。\n" }
-    ].map(function (item) {
-        return { ...item, kind: 'rule', version: '1.0.0', source: 'rules/' + item.id + '.md' };
-    });
-    for (var entry of entries) {
-        await writeFile(catalogRoot, entry.source, entry.text);
-    }
-    await writeFile(catalogRoot, 'catalog.json', JSON.stringify(entries));
-    return catalogRoot;
-}
-
-/**
- * 复制随包能力目录，并把已迁到提示词模式的能力恢复为旧接入方式的条目，供旧通道的回归测试使用。
- * 旧条目保存在 fixtures/legacy-catalog-entries.json，迁移时追加。
- */
-async function createLegacyCatalogCopy(root) {
-    var catalogRoot = path.join(root, 'legacy-catalog');
-    await fsPromises.cp(path.join(__dirname, '..', 'src', 'capabilities'), catalogRoot, { recursive: true });
-    var legacy = JSON.parse(await fsPromises.readFile(path.join(__dirname, 'fixtures', 'legacy-catalog-entries.json'), 'utf8'));
-    var file = path.join(catalogRoot, 'catalog.json');
-    var entries = JSON.parse(await fsPromises.readFile(file, 'utf8')).map(function (entry) {
-        return legacy.find(function (item) { return item.id === entry.id; }) || entry;
-    });
-    await fsPromises.writeFile(file, JSON.stringify(entries, null, 2));
-    return catalogRoot;
-}
 
 /**
  * 创建包含完整、不完整和归档内容的独立 OpenSpec 测试项目。
@@ -170,8 +137,6 @@ module.exports = {
     addEmbeddedInitiativeApp: addEmbeddedInitiativeApp,
     addGenericInitiative: addGenericInitiative,
     createFixtureProject: createFixtureProject,
-    createLegacyRuleCatalog: createLegacyRuleCatalog,
-    createLegacyCatalogCopy: createLegacyCatalogCopy,
     inferredStatusProvider: inferredStatusProvider,
     officialStatusProvider: officialStatusProvider
 };

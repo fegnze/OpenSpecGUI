@@ -8,18 +8,6 @@ function invoke(channel, payload) {
 }
 
 contextBridge.exposeInMainWorld('openSpecGUI', Object.freeze({
-    agentInstall: Object.freeze({
-        inspect: function (request) { return invoke('agent-install:inspect', request); },
-        preview: function (request) { return invoke('agent-install:preview', request); },
-        apply: function (request) { return invoke('agent-install:apply', request); }
-    }),
-    capabilities: Object.freeze({
-        list: function (request) { return invoke('capabilities:list', request); },
-        rename: function (request) { return invoke('capabilities:rename', request); },
-        preview: function (request) { return invoke('capabilities:preview', request); },
-        apply: function (request) { return invoke('capabilities:apply', request); },
-        defectConfig: function (request) { return invoke('capabilities:defect-config', request); }
-    }),
     promptCapabilities: Object.freeze({
         list: function () { return invoke('prompt-capabilities:list', {}); },
         detail: function (id) { return invoke('prompt-capabilities:detail', { id: id }); },
@@ -30,19 +18,6 @@ contextBridge.exposeInMainWorld('openSpecGUI', Object.freeze({
             ipcRenderer.on('prompt-capabilities:changed', listener);
             return function () { ipcRenderer.removeListener('prompt-capabilities:changed', listener); };
         }
-    }),
-    connections: Object.freeze({
-        status: function (request) { return invoke('connections:status', request); },
-        connect: function (request) { return invoke('connections:connect', request); },
-        cancelAuthorization: function (request) { return invoke('connections:cancelAuthorization', request); },
-        reuse: function (request) { return invoke('connections:reuse', request); },
-        authorizeWiki: function (request) { return invoke('connections:authorizeWiki', request); },
-        authorizeGoogleDriveContent: function (request) { return invoke('connections:authorizeGoogleDriveContent', request); },
-        bindWikiRoot: function (request) { return invoke('connections:bindWikiRoot', request); },
-        unbindWikiRoot: function (request) { return invoke('connections:unbindWikiRoot', request); },
-        install: function (request) { return invoke('connections:install', request); },
-        verify: function (request) { return invoke('connections:verify', request); },
-        disconnect: function (request) { return invoke('connections:disconnect', request); }
     }),
     projects: Object.freeze({
         list: function () { return invoke('projects:list'); },
