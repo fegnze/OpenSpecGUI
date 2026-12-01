@@ -137,3 +137,9 @@ test('试点能力的预植入参数与团队基线一致', () => {
     for (const target of pilot.targetStates.filter(item => item.key)) { assert.equal(target.value, baseline.version); }
     assert.ok(pilot.targetStates.find(item => item.id === 'T1').description.includes(baseline.version));
 });
+test('接入方式支持 mcp-server，宿主资料给出 MCP 配置位置', () => {
+    const mcp = declaration({ strength: 'on-demand', block: undefined,
+        hosts: { codex: { type: 'mcp-server' }, claude: { type: 'mcp-server' }, dsh: { type: 'mcp-server' } } });
+    assert.deepEqual(validateDeclaration(mcp, { hosts }), []);
+    for (const host of Object.values(hosts)) { assert.match(host.mcpConfig, /^~\//); }
+});

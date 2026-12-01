@@ -1,0 +1,15 @@
+[
+  {
+    "id": "cv-test1",
+    "kind": "mcp",
+    "name": "CV 测试一服 MCP",
+    "description": "通过 Streamable HTTP 访问 CV 测试服的 MCP 服务。",
+    "version": "1.0.0",
+    "source": "mcp/cv-test1.json",
+    "origin": "团队 CV 测试环境",
+    "scopeHint": "在当前工作树验证一次访问令牌，再接入所需宿主。",
+    "provider": "cv-test1",
+    "digest": "a6d9ed3e49ae3d1a31517478e34496c679fa60002f6c544a8fef4a55618b291e",
+    "delivery": "legacy"
+  }
+]

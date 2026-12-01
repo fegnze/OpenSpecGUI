@@ -1,0 +1,80 @@
+{
+    "id": "cv-test1",
+    "name": "CV 测试一服 MCP",
+    "version": "2.0.0",
+    "kind": "mcp",
+    "summary": "通过 Streamable HTTP 访问 CV 测试服的 MCP 服务。",
+    "whenToUse": "在 WorldTourCasino 中需要查询或操作 CV 测试一服数据时。",
+    "strength": "on-demand",
+    "scope": {
+        "type": "repository",
+        "repositories": [
+            "github.com/luckyzen/worldtourcasino"
+        ]
+    },
+    "params": {
+        "serverName": "cv-test1",
+        "endpoint": "https://slots-team-test-server-v0.me2zengame.com/social-server/mcp",
+        "keychainAccount": "agent-workbench",
+        "keychainService": "dev.openspec.gui.team.cv-test1"
+    },
+    "targetStates": [
+        {
+            "id": "T1",
+            "description": "本宿主的用户级 MCP 配置中登记了 cv-test1，地址为团队端点，带有效令牌。"
+        },
+        {
+            "id": "T2",
+            "description": "用该令牌向端点发送 MCP initialize 请求返回成功。"
+        },
+        {
+            "id": "T3",
+            "description": "工作树中没有 Agent Workbench 旧接入方式登记的 cv-test1。"
+        }
+    ],
+    "verification": [
+        {
+            "id": "V1",
+            "target": "T1",
+            "description": "宿主的 MCP 配置或 MCP 列表中能看到 cv-test1 及其地址（不要把令牌写进证据）。"
+        },
+        {
+            "id": "V2",
+            "target": "T2",
+            "description": "initialize 请求的 HTTP 状态码和返回的 serverInfo.name。"
+        },
+        {
+            "id": "V3",
+            "target": "T3",
+            "description": "旧登记的检查结果；不在工作树中时写明未检查的原因。"
+        }
+    ],
+    "prompts": {
+        "access": "prompts/access.md",
+        "upgrade": "prompts/upgrade.md",
+        "remove": "prompts/remove.md"
+    },
+    "hosts": {
+        "codex": {
+            "type": "mcp-server",
+            "register": "编辑 ~/.codex/config.toml：设置 `[mcp_servers.cv-test1]` 段为 `url = \"{{endpoint}}\"` 和 `http_headers = { \"Authorization\" = \"Bearer <令牌>\" }`，删除该段中其他与认证有关的旧字段（如 `http_headers_helper`）。其他段保持原样。",
+            "unregister": "编辑 ~/.codex/config.toml，删除 `[mcp_servers.cv-test1]` 段，其他段保持原样。",
+            "list": "重新读取 ~/.codex/config.toml，确认 `[mcp_servers.cv-test1]` 的 url 正确且带 Authorization 头。",
+            "legacy": "工作树的 `.codex/config.toml` 中若有 `[mcp_servers.cv-test1]` 且含 `http_headers_helper`（命令中带 `--cv-headers`），删除该段；文件因此变空时删除文件。"
+        },
+        "claude": {
+            "type": "mcp-server",
+            "register": "先运行 `claude mcp remove --scope user cv-test1`（不存在时忽略报错），再运行 `claude mcp add --scope user --transport http cv-test1 {{endpoint}} --header \"Authorization: Bearer <令牌>\"`。",
+            "unregister": "运行 `claude mcp remove --scope user cv-test1`。",
+            "list": "运行 `claude mcp get cv-test1`，确认作用范围为 user、地址正确。",
+            "legacy": "在当前工作树中运行 `claude mcp get cv-test1`；若显示作用范围为 local 且带 headersHelper（命令中带 `--cv-headers`），运行 `claude mcp remove --scope local cv-test1`。"
+        },
+        "dsh": {
+            "type": "mcp-server",
+            "register": "先把 ~/.dsh/profiles/desktop/cordis.patch.yml 备份为同目录下的 cordis.patch.yml.bak-<时间>。文件末尾维护一段以 `# BEGIN agent-workbench cv-test1` 开头、`# END agent-workbench cv-test1` 结尾的区块（存在则整段替换，不存在则追加），内容为：`- insert:` 下一行 `    - id: agent-workbench-cv-test1`，其 `name: '@deepseek-ai/dsh-mcp-client'`，`config` 为 `serverName: cv-test1`、`transport: streamable-http`、`url: {{endpoint}}`、`headers: { Authorization: 'Bearer <令牌>' }`。写完用 YAML 解析器确认文件仍可解析。修改后提醒用户重启 DeepSeek Harness。",
+            "unregister": "备份 ~/.dsh/profiles/desktop/cordis.patch.yml 后，删除 `# BEGIN agent-workbench cv-test1` 到 `# END agent-workbench cv-test1` 的整段区块，其他内容保持原样。提醒用户重启 DeepSeek Harness。",
+            "list": "重新读取 ~/.dsh/profiles/desktop/cordis.patch.yml，确认 `agent-workbench cv-test1` 区块恰好一处、可被 YAML 解析，且 id 为 agent-workbench-cv-test1 的条目 url 正确。",
+            "legacy": "DeepSeek Harness 的旧接入由工作台插件代理，无需在工作树中清理。"
+        }
+    }
+}

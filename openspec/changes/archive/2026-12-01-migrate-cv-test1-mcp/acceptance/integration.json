@@ -1,0 +1,18 @@
+{
+  "change": "migrate-cv-test1-mcp",
+  "task": "3.2",
+  "recordedAt": "2026-12-01T13:13:13.313Z",
+  "workbenchVersion": "0.9.6",
+  "project": "WorldTourCasino",
+  "method": "宿主 CLI 非交互执行本机入口升级提示词（含同步）：Codex exec、Claude Code -p；DeepSeek Harness 在当前会话中执行",
+  "tokenMigration": "工作台启动步骤把旧凭据库中的 CV 令牌转存到钥匙串团队条目（migrated），三个宿主均直接复用，未向成员索取",
+  "results": {
+    "codex": "同步汇总：入口升级、CV 接入已达成，其余 4 项跳过；initialize 200（admin-tools）；工作树 .codex/config.toml 旧登记已删除；新会话调用 server_time 成功",
+    "claude": "同步汇总：入口升级、CV 接入已达成，其余跳过；claude mcp get 显示 User 范围 Connected；旧 local 登记已移除；新会话调用 server_time 成功",
+    "dsh": "入口区块已是 1.2.0；按实测改用 insert 一行 dsh-mcp-client 的方式登记，YAML 校验通过；initialize 200。工具调用需重启 DeepSeek Harness 后验证（执行者运行于 DSH 内，未自行重启）"
+  },
+  "status": "工作台状态服务对 WTC 计算：本机接入与 6 项能力在三个宿主全部 achieved",
+  "findings": [
+    "DSH 桌面配置未挂载 MCP 管理器，原 config.servers 方案不可用，已改为 insert dsh-mcp-client 并更新声明与设计"
+  ]
+}

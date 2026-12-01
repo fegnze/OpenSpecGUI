@@ -30,6 +30,11 @@ async function launchWorkbench(fixture, options) {
         VOLTA_HOME: path.join(fixture.root, '.volta'),
         ELECTRON_DISABLE_SECURITY_WARNINGS: 'true'
     });
+    if (settings.legacyCatalog) {
+        environment.OPENSPEC_GUI_LEGACY_CATALOG = await require('./fixtures').createLegacyCatalogCopy(fixture.root);
+    } else {
+        delete environment.OPENSPEC_GUI_LEGACY_CATALOG;
+    }
     if (settings.trustedFixtureApp === true) {
         environment.OPENSPEC_GUI_TEST_TRUSTED_APP = '1';
     } else {

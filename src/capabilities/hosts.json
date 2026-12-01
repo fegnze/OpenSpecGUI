@@ -10,7 +10,8 @@
             "Stop"
         ],
         "configDir": "~/.codex",
-        "skillsDir": "~/.agents/skills"
+        "skillsDir": "~/.agents/skills",
+        "mcpConfig": "~/.codex/config.toml"
     },
     "claude": {
         "name": "Claude Code",
@@ -23,13 +24,15 @@
             "Stop"
         ],
         "configDir": "~/.claude",
-        "skillsDir": "~/.claude/skills"
+        "skillsDir": "~/.claude/skills",
+        "mcpConfig": "~/.claude.json"
     },
     "dsh": {
         "name": "DeepSeek Harness",
         "contextFile": "~/.dsh/AGENTS.md",
         "hooks": [],
         "configDir": "~/.dsh",
-        "skillsDir": "~/.agents/skills"
+        "skillsDir": "~/.agents/skills",
+        "mcpConfig": "~/.dsh/profiles/desktop/cordis.patch.yml"
     }
 }

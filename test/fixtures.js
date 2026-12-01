@@ -30,6 +30,22 @@ async function createLegacyRuleCatalog(root) {
 }
 
 /**
+ * 复制随包能力目录，并把已迁到提示词模式的能力恢复为旧接入方式的条目，供旧通道的回归测试使用。
+ * 旧条目保存在 fixtures/legacy-catalog-entries.json，迁移时追加。
+ */
+async function createLegacyCatalogCopy(root) {
+    var catalogRoot = path.join(root, 'legacy-catalog');
+    await fsPromises.cp(path.join(__dirname, '..', 'src', 'capabilities'), catalogRoot, { recursive: true });
+    var legacy = JSON.parse(await fsPromises.readFile(path.join(__dirname, 'fixtures', 'legacy-catalog-entries.json'), 'utf8'));
+    var file = path.join(catalogRoot, 'catalog.json');
+    var entries = JSON.parse(await fsPromises.readFile(file, 'utf8')).map(function (entry) {
+        return legacy.find(function (item) { return item.id === entry.id; }) || entry;
+    });
+    await fsPromises.writeFile(file, JSON.stringify(entries, null, 2));
+    return catalogRoot;
+}
+
+/**
  * 创建包含完整、不完整和归档内容的独立 OpenSpec 测试项目。
  * @returns {Promise<object>} 测试项目句柄
  */
@@ -155,6 +171,7 @@ module.exports = {
     addGenericInitiative: addGenericInitiative,
     createFixtureProject: createFixtureProject,
     createLegacyRuleCatalog: createLegacyRuleCatalog,
+    createLegacyCatalogCopy: createLegacyCatalogCopy,
     inferredStatusProvider: inferredStatusProvider,
     officialStatusProvider: officialStatusProvider
 };

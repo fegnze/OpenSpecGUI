@@ -42,6 +42,7 @@ test('随包 prompt 能力的提示词和区块与快照一致', async t => {
         for (const host of Object.keys(declaration.hosts)) {
             for (const operation of ['access', 'upgrade', 'remove']) {
                 const text = await fs.readFile(path.join(versionDir, 'prompts', host, operation + '.md'), 'utf8');
+                assert.doesNotMatch(text, /Bearer (?!<令牌>)\S/, declaration.id + ' 提示词不得包含令牌值');
                 await compare(path.join(declaration.id, host, operation + '.md'), normalize(text, home));
             }
             if (declaration.block) {

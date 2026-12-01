@@ -23,7 +23,7 @@ async function screenshot(name, options) {
 
 test.beforeEach(async function () {
     fixture = await uiFixture.createUiFixture();
-    var launched = await uiHelpers.launchWorkbench(fixture, { theme: 'light', userDataName: 'visual-user-data' });
+    var launched = await uiHelpers.launchWorkbench(fixture, { theme: 'light', userDataName: 'visual-user-data', legacyCatalog: true });
     electronApp = launched.electronApp;
     page = launched.page;
     await uiHelpers.addFixtureProjects(page, fixture);

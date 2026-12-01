@@ -8,14 +8,17 @@ const path = require('node:path');
 const exec = require('node:util').promisify(require('node:child_process').execFile);
 const { CapabilityRegistry } = require('../src/main/capability-registry');
 const { readSource } = require('../src/main/capability-source');
+const { createLegacyCatalogCopy } = require('./fixtures');
 
 async function setup(t) {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'workbench-capabilities-'));
     t.after(() => fs.rm(dir, { recursive: true, force: true }));
     const state = { project: null };
     const userDataPath = path.join(dir, 'user-data');
-    const open = () => new CapabilityRegistry({ userDataPath, getActive: () => state.project });
-    return { dir, state, registry: open(), open };
+    // 旧通道的回归测试使用恢复了旧条目的目录副本，已迁移能力仍按旧接入方式出现。
+    const catalogRoot = await createLegacyCatalogCopy(dir);
+    const open = () => new CapabilityRegistry({ userDataPath, catalogRoot, getActive: () => state.project });
+    return { dir, state, registry: open(), open, catalogRoot };
 }
 
 async function apply(registry, request) {

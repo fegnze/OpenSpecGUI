@@ -11,7 +11,7 @@ test('项目连接面板与项目详情重命名，保留表单、机器 ID 和�
     var launched;
     var app;
     try {
-        launched = await ui.launchWorkbench(fixture);
+        launched = await ui.launchWorkbench(fixture, { legacyCatalog: true });
         app = launched.electronApp;
         var page = launched.page;
         page.setDefaultTimeout(8000);

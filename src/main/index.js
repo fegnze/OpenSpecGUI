@@ -180,7 +180,9 @@ if (!app.requestSingleInstanceLock()) {
             windowProvider: function () { return mainWindow; }
         });
         var connectionOptions = { userDataPath: app.getPath('userData'), safeStorage: electron.safeStorage, openExternal: function (url) { return shell.openExternal(url); } };
-        var capabilities = new CapabilityRegistry({ userDataPath: app.getPath('userData'), prepareOnly: true,
+        // 测试可用 OPENSPEC_GUI_LEGACY_CATALOG 指定旧通道的目录副本，验证尚未删除的旧接入方式。
+        var legacyCatalogRoot = process.env.OPENSPEC_GUI_LEGACY_CATALOG ? path.resolve(process.env.OPENSPEC_GUI_LEGACY_CATALOG) : undefined;
+        var capabilities = new CapabilityRegistry({ userDataPath: app.getPath('userData'), prepareOnly: true, catalogRoot: legacyCatalogRoot,
             getActive: function () { return registry.getActive(); } });
         var agentInstallation;
         service.options.onInvalidate = function () {
@@ -256,6 +258,11 @@ if (!app.requestSingleInstanceLock()) {
         agentInstallation = new AgentInstallation({ userDataPath: userDataPath, installDataPath,
             capabilities: capabilities, services: projectServices, hosts: hostIntegration });
         await hostIntegration.refreshInstalledPaths();
+        if (process.platform === 'darwin' && !backgroundUiTests) {
+            // 先转存旧接入方式保存的 CV 令牌，再清除旧安装记录。
+            try { await require('./legacy-credential-migration').migrateCvTeamToken({ installDataPath: installDataPath }); }
+            catch (error) { console.error('无法转存旧的 CV 令牌', error.message); }
+        }
         try {
             var promptIds = require('../capabilities/catalog.json')
                 .filter(function (entry) { return entry.delivery === 'prompt'; })
@@ -270,7 +277,7 @@ if (!app.requestSingleInstanceLock()) {
         async function updateProjectRules(project) {
             try {
                 if (!project || !(await registry.inspect(project)).valid) { return; }
-                var scopedCapabilities = new CapabilityRegistry({ userDataPath, prepareOnly: true,
+                var scopedCapabilities = new CapabilityRegistry({ userDataPath, prepareOnly: true, catalogRoot: legacyCatalogRoot,
                     getActive: function () { return registry.get(project.id); } });
                 var scopedInstallation = new AgentInstallation({ userDataPath, installDataPath,
                     capabilities: scopedCapabilities, hosts: hostIntegration,

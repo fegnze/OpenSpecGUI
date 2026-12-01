@@ -76,3 +76,10 @@
 #### Scenario: 查找绑定仓库能力的记录
 - **WHEN** Agent 需要判断某项绑定 WorldTourCasino 的能力在本宿主是否已接入
 - **THEN** 它从索引中取得该仓库对应的记录文件名，到本宿主的记录目录中读取
+
+### Requirement: 接入方式支持 MCP 服务登记
+能力声明的宿主接入方式 SHALL 支持 `mcp-server` 类型，表示由 Agent 在该宿主的用户级 MCP 配置中登记服务。宿主资料 MUST 给出每个宿主的 MCP 配置位置。
+
+#### Scenario: 收录一项 MCP 能力
+- **WHEN** 维护者为三个宿主都声明 `mcp-server` 接入方式
+- **THEN** 收录校验通过，提示词可引用各宿主的 MCP 配置位置

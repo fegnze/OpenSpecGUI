@@ -192,7 +192,11 @@ function renderCapability({ declaration, files, assets = {} }, { home, displayHo
         output[path.join('docs', path.basename(doc))] = renderTemplate(files[doc], base);
     }
     for (const host of supportedHosts(declaration, hosts)) {
-        const params = { ...base, host: { id: host, ...hosts[host] } };
+        const hostParams = { ...base, host: { id: host, ...hosts[host] } };
+        // 接入方式中的说明文字也可引用参数，先按本宿主渲染。
+        const placement = Object.fromEntries(Object.entries(declaration.hosts[host])
+            .map(([key, value]) => [key, typeof value === 'string' ? renderTemplate(value, hostParams) : value]));
+        const params = { ...hostParams, placement };
         if (declaration.block) {
             const markers = blockMarkers(declaration.blockId || declaration.id, declaration.version);
             params.blockContent = [markers.begin, renderTemplate(files[declaration.block], params).trim(), markers.end].join('\n');

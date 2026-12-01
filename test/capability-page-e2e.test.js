@@ -94,7 +94,7 @@ test('Electron 在详情页配置未接入能力，并共用工作树的飞书�
             '    console.log(JSON.stringify({ list }));',
             '} else process.exit(2);'
         ].join('\n'), { mode: 0o700 });
-        launched = await ui.launchWorkbench(fixture, {});
+        launched = await ui.launchWorkbench(fixture, { legacyCatalog: true });
         await launched.electronApp.evaluate(function (electron, directory) {
             // 只使用夹具 CLI，即使运行测试的电脑已有系统级安装。
             var files = process.getBuiltinModule('node:fs/promises');
@@ -1019,7 +1019,7 @@ test('CV MCP 使用工作树的团队预填和本机覆盖，验证一次即可�
             'const entry = JSON.parse(fs.readFileSync(0, "utf8"));',
             'fs.writeFileSync(path.join(config, ".claude.json"), JSON.stringify({ projects: { [process.cwd()]: { mcpServers: { "cv-test1": entry } } } }));'
         ].join('\n'), { mode: 0o700 });
-        launched = await ui.launchWorkbench(fixture);
+        launched = await ui.launchWorkbench(fixture, { legacyCatalog: true });
         await launched.electronApp.evaluate(function (electron, paths) {
             process.env.CLAUDE_CONFIG_DIR = paths.config;
             process.env.DSH_HOME = paths.dshHome;
