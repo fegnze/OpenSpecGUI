@@ -29,6 +29,15 @@ test('「Agent 配置」展示本机接入和能力状态矩阵，按记录更�
         assert.equal(await accessRows.count(), 3);
         assert.equal(await accessRows.locator('[data-prompt-status="not-installed"]').count(), 3);
 
+        // 能力按类型分页签，默认第一个类型；切到「基础规范」后显示试点能力。
+        var kinds = section.locator('.prompt-caps-kinds [role="tab"]');
+        await kinds.first().waitFor();
+        assert.deepEqual((await kinds.allTextContents()).map(function (text) { return text.replace(/ \d+$/, ''); }), ['Skills', 'MCP', 'Tools', '基础规范']);
+        assert.equal(await kinds.first().getAttribute('aria-selected'), 'true');
+        assert.ok(await section.locator('[data-prompt-capability-id="feishu-defect-agent"]').count() === 1);
+        assert.equal(await section.locator('[data-prompt-capability-id="' + pilotId + '"]').count(), 0);
+        await section.locator('.prompt-caps-kinds [data-kind="rule"]').click();
+        assert.equal(await section.locator('[data-prompt-capability-id="feishu-defect-agent"]').count(), 0);
         var row = section.locator('[data-prompt-capability-id="' + pilotId + '"]');
         await row.waitFor();
         assert.match(await row.textContent(), /常驻/);

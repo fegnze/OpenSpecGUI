@@ -12,6 +12,7 @@
     };
     var STRENGTHS = { 'on-demand': '按需', 'resident': '常驻', 'enforced': '强制' };
     var OPERATIONS = { access: '接入', upgrade: '升级', remove: '解除' };
+    var KINDS = [['skill', 'Skills'], ['mcp', 'MCP'], ['tool', 'Tools'], ['rule', '基础规范']];
 
     function element(tag, text, className) {
         var node = document.createElement(tag);
@@ -54,6 +55,7 @@
         root.append(feedback, accessSection, matrixSection, detail);
         var data = null;
         var selected = null;
+        var selectedKind = null;
         var readId = 0;
 
         function say(text, tone) {
@@ -106,8 +108,46 @@ function hostName(host) {
             accessSection.append(rows);
         }
 
+        function kindTabs() {
+            var bar = element('div', null, 'cap-categories prompt-caps-kinds');
+            bar.setAttribute('role', 'tablist');
+            bar.setAttribute('aria-label', '能力类型');
+            var available = KINDS.filter(function (kind) { return data.capabilities.some(function (item) { return item.kind === kind[0]; }); });
+            if (!available.some(function (kind) { return kind[0] === selectedKind; })) { selectedKind = available.length ? available[0][0] : null; }
+            available.forEach(function (kind) {
+                var count = data.capabilities.filter(function (item) { return item.kind === kind[0]; }).length;
+                var tab = element('button', kind[1] + ' ' + count, 'secondary-command');
+                tab.type = 'button';
+                tab.setAttribute('role', 'tab');
+                tab.dataset.kind = kind[0];
+                tab.setAttribute('aria-selected', String(kind[0] === selectedKind));
+                tab.tabIndex = kind[0] === selectedKind ? 0 : -1;
+                tab.addEventListener('click', function () {
+                    selectedKind = kind[0];
+                    if (selected && !data.capabilities.some(function (item) { return item.id === selected && item.kind === selectedKind; })) {
+                        selected = null;
+                        detail.hidden = true;
+                    }
+                    drawMatrix();
+                    var current = matrixSection.querySelector('[data-kind="' + kind[0] + '"]');
+                    if (current) { current.focus(); }
+                });
+                tab.addEventListener('keydown', function (event) {
+                    var index = available.findIndex(function (entry) { return entry[0] === kind[0]; });
+                    var next = event.key === 'ArrowRight' ? index + 1 : event.key === 'ArrowLeft' ? index - 1 : null;
+                    if (next === null) { return; }
+                    event.preventDefault();
+                    var target = bar.children[(next + available.length) % available.length];
+                    target.click();
+                });
+                bar.append(tab);
+            });
+            return bar;
+        }
+
         function drawMatrix() {
             matrixSection.replaceChildren(element('h2', '能力'));
+            matrixSection.append(kindTabs());
             var table = element('table', null, 'prompt-caps-table');
             var head = element('thead');
             var headRow = element('tr');
@@ -116,7 +156,7 @@ function hostName(host) {
             });
             head.append(headRow);
             var body = element('tbody');
-            data.capabilities.forEach(function (item) {
+            data.capabilities.filter(function (item) { return item.kind === selectedKind; }).forEach(function (item) {
                 var row = element('tr');
                 row.dataset.promptCapabilityId = item.id;
                 if (item.id === selected) { row.classList.add('is-selected'); }
@@ -143,6 +183,8 @@ function hostName(host) {
 
         async function showDetail(id) {
             selected = id;
+            var target = data && data.capabilities.find(function (item) { return item.id === id; });
+            if (target) { selectedKind = target.kind; }
             drawMatrix();
             var current = ++readId;
             try {
