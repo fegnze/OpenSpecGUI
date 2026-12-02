@@ -341,31 +341,36 @@ function within(parent, target) {
     return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative));
 }
 
-/** 移除当前宿主由旧接入方式复制到工作树的 Skill 副本和本宿主的忽略区块，保留其他宿主的副本与区块。 */
+function realOrNull(target) {
+    try { return fs.realpathSync(target); } catch { return null; }
+}
+
+/**
+ * 移除当前宿主由旧接入方式复制到工作树的 Skill 副本和本宿主的忽略区块，保留其他宿主的副本与区块。
+ * 归属按真实路径判断：条目本身或其上级目录是链接、实际落在其他宿主目录中时，视为其他宿主的副本予以保留。
+ */
 function cleanupWorktree(root, host) {
     const removed = [];
     const preserved = [];
-    const ownReal = LEGACY_SKILL_DIRS[host].map(dir => {
-        const target = path.join(root, dir, ID);
-        try { return fs.lstatSync(target).isSymbolicLink() ? null : fs.realpathSync(target); } catch { return null; }
-    }).filter(Boolean);
+    const otherDirs = Object.entries(LEGACY_SKILL_DIRS).filter(([other]) => other !== host)
+        .flatMap(([, dirs]) => dirs.map(dir => realOrNull(path.join(root, dir)))).filter(Boolean);
+    const handled = new Set();
     for (const [other, dirs] of Object.entries(LEGACY_SKILL_DIRS)) {
         for (const dir of dirs) {
             const relative = dir + '/' + ID;
             const target = path.join(root, relative);
             let stat;
             try { stat = fs.lstatSync(target); } catch { continue; }
-            let mine = other === host;
-            // 链接只有在指向本宿主自己的副本时才属于本宿主；指向其他宿主副本的链接保留。
-            if (mine && stat.isSymbolicLink()) {
-                let real = null;
-                try { real = fs.realpathSync(target); } catch { /* 悬空链接 */ }
-                mine = !real || ownReal.some(item => within(item, real));
-            }
-            if (!mine) { preserved.push(relative); continue; }
+            if (other !== host) { preserved.push(relative); continue; }
+            const real = realOrNull(target);
+            // 同一份物理副本可能经由多个路径出现，只处理一次。
+            if (real && handled.has(real)) { continue; }
+            if (real && otherDirs.some(item => within(item, real))) { preserved.push(relative + '（实际位于其他宿主目录）'); continue; }
             const tracked = spawnSync('git', ['-C', root, 'ls-files', '--error-unmatch', relative], { stdio: 'ignore' }).status === 0;
             if (tracked) { preserved.push(relative + '（Git 已跟踪）'); continue; }
-            fs.rmSync(target, { recursive: true, force: true });
+            if (real) { handled.add(real); }
+            // 条目本身是链接时只删除链接，不触及链接目标。
+            if (stat.isSymbolicLink()) { fs.unlinkSync(target); } else { fs.rmSync(target, { recursive: true, force: true }); }
             removed.push(relative);
         }
     }

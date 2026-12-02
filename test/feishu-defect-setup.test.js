@@ -87,7 +87,7 @@ test('共享目录中指向其他宿主副本的链接不随当前宿主清理',
     await fs.rm(path.join(root, '.agents/skills/feishu-defect-agent'));
     await fs.symlink('../../.claude/skills/feishu-defect-agent', path.join(root, '.agents/skills/feishu-defect-agent'));
     const codex = cleanupWorktree(root, 'codex');
-    assert.ok(codex.preserved.includes('.agents/skills/feishu-defect-agent'));
+    assert.ok(codex.preserved.includes('.agents/skills/feishu-defect-agent（实际位于其他宿主目录）'));
     await fs.access(path.join(root, '.agents/skills/feishu-defect-agent/SKILL.md'));
 });
 
@@ -103,4 +103,27 @@ test('Claude 迁移时移除 .mcp.json 中旧接入方式的同名项目级登�
     await assert.rejects(fs.access(file));
     await fs.writeFile(file, JSON.stringify({ mcpServers: { 'workbench-feishu-defect-agent': { type: 'stdio', command: 'custom', args: ['mine.js'] } } }));
     assert.equal(removeLegacyClaudeProjectEntry(root), null);
+});
+test('共享目录整体链接到其他宿主目录时，迁移 Codex 不删除 Claude 的物理副本', async t => {
+    const { root, exclude } = await legacyWorktree(t);
+    await fs.rm(path.join(root, '.agents'), { recursive: true, force: true });
+    await fs.mkdir(path.join(root, '.agents'));
+    await fs.symlink('../.claude/skills', path.join(root, '.agents', 'skills'));
+    const codex = cleanupWorktree(root, 'codex');
+    assert.deepEqual(codex.removed, ['.codex/skills/feishu-defect-agent', 'info/exclude 中 codex 的区块']);
+    assert.ok(codex.preserved.includes('.agents/skills/feishu-defect-agent（实际位于其他宿主目录）'));
+    await fs.access(path.join(root, '.claude/skills/feishu-defect-agent/SKILL.md'));
+    await fs.access(path.join(root, '.dsh/skills/feishu-defect-agent/SKILL.md'));
+    assert.match(await fs.readFile(exclude, 'utf8'), / claude feishu-defect-agent\n/);
+    const dsh = cleanupWorktree(root, 'dsh');
+    assert.deepEqual(dsh.removed, ['.dsh/skills/feishu-defect-agent']);
+    await fs.access(path.join(root, '.claude/skills/feishu-defect-agent/SKILL.md'));
+});
+
+test('条目本身是指向本宿主副本的链接时只删除链接', async t => {
+    const { root } = await legacyWorktree(t);
+    const codex = cleanupWorktree(root, 'codex');
+    assert.ok(codex.removed.includes('.agents/skills/feishu-defect-agent'));
+    await assert.rejects(fs.lstat(path.join(root, '.agents/skills/feishu-defect-agent')));
+    await fs.access(path.join(root, '.claude/skills/feishu-defect-agent/SKILL.md'));
 });
