@@ -9,7 +9,9 @@
     "scope": {
         "type": "generic"
     },
-    "params": {},
+    "params": {
+        "clientId": "187762496343-0l1h0u28i593h5vor0379t9a2mei32e2.apps.googleusercontent.com"
+    },
     "targetStates": [
         {
             "id": "T1",

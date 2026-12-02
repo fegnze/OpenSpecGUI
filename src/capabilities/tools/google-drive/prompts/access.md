@@ -13,6 +13,8 @@
 
 1. **CLI（T1）**：运行 `gws --version`。不可用时运行 `npm install -g @googleworkspace/cli`，再确认版本输出。
 2. **授权（T2）**：运行 `gws drive about get --params '{"fields":"user(emailAddress)"}'`。能返回邮箱即通过（Agent Workbench 已把此前在工作台完成的 Google 授权转存给 gws）。失败时运行 `gws auth login -s drive,docs`，把授权链接交给用户在浏览器完成，再核对。
+   - 若 login 报 `No OAuth client configured`，说明本机还没有团队的 OAuth 客户端：向用户索取团队 Google OAuth 客户端（Client ID `{{clientId}}`）的 Client Secret，或团队下发的 client_secret JSON 文件。把它写成 `~/.config/gws/client_secret.json`（文件权限 600，格式为 `{"installed":{"client_id":"{{clientId}}","client_secret":"<Secret>","auth_uri":"https://accounts.google.com/o/oauth2/auth","token_uri":"https://oauth2.googleapis.com/token","redirect_uris":["http://localhost"]}}`），再重新运行 login。Secret 不要回显，也不要写进回复或记录。
+   - 用户本轮无法完成授权时，T2 记为未达成并在 reason 中写明"等待 Google 授权"，其余目标照常完成。
 3. **官方 Skills（T3）**：运行 `npx skills add https://github.com/googleworkspace/cli/tree/main/skills/gws-shared -g -y`、`npx skills add https://github.com/googleworkspace/cli/tree/main/skills/gws-drive -g -y` 和 `npx skills add https://github.com/googleworkspace/cli/tree/main/skills/gws-docs -g -y`。安装后确认 `{{host.skillsDir}}/gws-shared/SKILL.md`、`{{host.skillsDir}}/gws-drive/SKILL.md`、`{{host.skillsDir}}/gws-docs/SKILL.md` 都存在；{{host.skillsDir}} 下缺少时，从 `~/.agents/skills/` 中的同名目录建立符号链接。不要修改 Skill 文件内容。
 4. **清理旧接入（T4）**：当前工作目录是 Git 工作树时：工作树 `.codex/config.toml` 中若有 `[mcp_servers.workbench-google-drive]`，删除该段（文件因此变空时删除文件）；在 Claude Code 中运行 `claude mcp get workbench-google-drive`，若存在 local 范围的登记，运行 `claude mcp remove --scope local workbench-google-drive`（在其他宿主中执行时也可检查并清理）。DeepSeek Harness 的旧接入由工作台插件提供，无需清理。
 
