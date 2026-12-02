@@ -31,8 +31,9 @@ async function readGoogleClient({ file = process.env.OPENSPEC_GUI_GOOGLE_CLIENT 
         const data = JSON.parse(await fs.readFile(file, 'utf8'));
         const client = data.installed || data.web;
         if (!client || client.client_id !== GOOGLE_CLIENT_ID || typeof client.client_secret !== 'string' || !client.client_secret) { return null; }
-        return { installed: { client_id: client.client_id, client_secret: client.client_secret,
-            auth_uri: client.auth_uri || 'https://accounts.google.com/o/oauth2/auth',
+        // gws 要求 project_id 等字段齐全，原样保留 Google Cloud Console 下载的客户端信息。
+        if (typeof client.project_id !== 'string' || !client.project_id) { return null; }
+        return { installed: { ...client, auth_uri: client.auth_uri || 'https://accounts.google.com/o/oauth2/auth',
             token_uri: client.token_uri || 'https://oauth2.googleapis.com/token',
             redirect_uris: client.redirect_uris || ['http://localhost'] } };
     } catch { return null; }

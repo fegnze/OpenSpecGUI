@@ -43,6 +43,7 @@
 - 记录位置：github.com/luckyzen/worldtourcasino → ~/.agent-workbench/records/dsh/git-commit@119cf1e54e14.json
 - 固定字段：schemaVersion=1，capabilityId=git-commit，capabilityVersion=2.0.0，digest=<DIGEST>，host=dsh，operation=access
 - scope：{"type":"repository","repository":"<上面对应的仓库标识>","worktree":"<执行时的工作树路径>"}
+- 需要用户授权、登录或提供信息时，先打开授权页或明确提示用户操作，等待用户完成并复核后再写记录；不要先写未达成再让用户事后处理。只有用户明确表示本轮无法完成或等待超时，才记为 not-achieved。
 - result：所有目标状态都通过验证时为 achieved，否则为 not-achieved 并在 reason 中说明原因。
 - verification：每条验证标准一项，写明 id、target、passed 和 evidence（实际看到的结果）。
 - placements：实际写入的位置，如 {"type":"context-block","path":"<文件>","blockId":"git-commit"}。

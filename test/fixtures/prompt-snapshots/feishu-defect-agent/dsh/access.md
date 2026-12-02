@@ -34,7 +34,7 @@
    | code | 处理 |
    |---|---|
    | MEEGLE_CLI_REQUIRED | 运行 `npm install -g @lark-project/meegle` |
-   | MEEGLE_LOGIN_REQUIRED | 按 message 引导用户在终端完成飞书项目账号登录 |
+   | MEEGLE_LOGIN_REQUIRED | 按 message 运行登录命令；有授权链接时用 `open` 在浏览器打开并告诉用户，等待登录完成后再重试安装 |
    | APP_SECRET_REQUIRED | 向用户索取 message 中 App ID 对应的 App Secret，再用 `printf '%s' '<App Secret>' \| node ... install ... --app-secret-stdin` 传入；不要回显、记录或写入文件 |
    | RECIPIENT_MAPPING_REQUIRED | 请用户在浏览器打开输出中的 page 完成收件人绑定；映射随新版 Agent Workbench 发布后才能完成，本次记为未达成 |
    | 其他 | 记为未达成，原样说明 message |
@@ -61,6 +61,7 @@
 - 记录位置：github.com/luckyzen/worldtourcasino → ~/.agent-workbench/records/dsh/feishu-defect-agent@119cf1e54e14.json
 - 固定字段：schemaVersion=1，capabilityId=feishu-defect-agent，capabilityVersion=2.0.1，digest=<DIGEST>，host=dsh，operation=access
 - scope：{"type":"repository","repository":"<上面对应的仓库标识>","worktree":"<执行时的工作树路径>"}
+- 需要用户授权、登录或提供信息时，先打开授权页或明确提示用户操作，等待用户完成并复核后再写记录；不要先写未达成再让用户事后处理。只有用户明确表示本轮无法完成或等待超时，才记为 not-achieved。
 - result：所有目标状态都通过验证时为 achieved，否则为 not-achieved 并在 reason 中说明原因。
 - verification：每条验证标准一项，写明 id、target、passed 和 evidence（实际看到的结果）。
 - placements：实际写入的位置，如 {"type":"context-block","path":"<文件>","blockId":"feishu-defect-agent"}。

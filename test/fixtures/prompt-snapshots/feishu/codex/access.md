@@ -24,7 +24,9 @@
 ## 步骤
 
 1. **CLI（T1）**：运行 `lark-cli --version`。不可用时运行 `npm install -g @larksuite/cli`，再确认版本输出。
-2. **授权（T2）**：运行 `lark-cli auth status`。identities.user.available 不为 true 时，运行 `lark-cli auth login`，把输出的授权链接交给用户在浏览器完成飞书官方授权，完成后再核对。需要配置应用时按 `lark-cli config --help` 和 `lark-cli skills read lark-shared` 的说明引导用户。
+2. **授权（T2）**：运行 `lark-cli auth status`。identities.user.available 不为 true 时，运行 `lark-cli auth login`。需要配置应用时按 `lark-cli config --help` 和 `lark-cli skills read lark-shared` 的说明引导用户。
+   - **等待授权完成**：授权命令会输出授权链接并等待浏览器回调。运行 `open '<授权链接>'` 在本机浏览器打开授权页，同时在回复中给出该链接，告诉用户"请在打开的页面完成授权"。让授权命令在前台运行到结束；宿主限制单条命令时长时，改为每 10 秒运行 `lark-cli auth status` 复查一次，最多等待 10 分钟。授权完成并复核通过后，才继续后面的步骤。
+   - 只有用户明确表示本轮无法授权，或等待超时，才把 T2 记为未达成，并在 reason 中写明原因。
 3. **官方 Skills（T3）**：运行 `npx skills add larksuite/cli -g -y`。安装后确认 `~/.agents/skills/lark-shared/SKILL.md`、`~/.agents/skills/lark-doc/SKILL.md`、`~/.agents/skills/lark-wiki/SKILL.md`、`~/.agents/skills/lark-drive/SKILL.md` 都存在；~/.agents/skills 下缺少时，从 `~/.agents/skills/` 中的同名目录建立符号链接。不要修改 Skill 文件内容。
 4. **清理旧接入（T4）**：当前工作目录是 Git 工作树时：工作树 `.codex/config.toml` 中若有 `[mcp_servers.workbench-feishu]`，删除该段（文件因此变空时删除文件）；在 Claude Code 中运行 `claude mcp get workbench-feishu`，若存在 local 范围的登记，运行 `claude mcp remove --scope local workbench-feishu`（在其他宿主中执行时也可检查并清理）。DeepSeek Harness 的旧接入由工作台插件提供，无需清理。
 
@@ -52,6 +54,7 @@
 - 记录位置：本机 → ~/.agent-workbench/records/codex/feishu.json
 - 固定字段：schemaVersion=1，capabilityId=feishu，capabilityVersion=4.0.0，digest=<DIGEST>，host=codex，operation=access
 - scope：{"type":"generic"}
+- 需要用户授权、登录或提供信息时，先打开授权页或明确提示用户操作，等待用户完成并复核后再写记录；不要先写未达成再让用户事后处理。只有用户明确表示本轮无法完成或等待超时，才记为 not-achieved。
 - result：所有目标状态都通过验证时为 achieved，否则为 not-achieved 并在 reason 中说明原因。
 - verification：每条验证标准一项，写明 id、target、passed 和 evidence（实际看到的结果）。
 - placements：实际写入的位置，如 {"type":"context-block","path":"<文件>","blockId":"feishu"}。

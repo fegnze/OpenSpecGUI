@@ -22,7 +22,7 @@ test('随包团队凭据发布到能力资源目录，仅本人可读，且不�
     await fs.cp(path.join(__dirname, '..', 'src', 'main'), path.join(source, 'main'), { recursive: true });
     const token = 'fixture-team-token-0123456789abcdef';
     const secret = 'fixture-google-client-secret';
-    await writeCredentials(dir, { cvToken: token, googleClient: { installed: { client_id: GOOGLE_CLIENT_ID, client_secret: secret } } });
+    await writeCredentials(dir, { cvToken: token, googleClient: { installed: { client_id: GOOGLE_CLIENT_ID, project_id: 'team-project', client_secret: secret } } });
     const home = path.join(dir, '.agent-workbench');
     await publishWorkbenchHome({ catalogRoot: path.join(source, 'capabilities'), home });
     const tokenFile = path.join(home, 'catalog', 'cv-test1', '2.0.0', 'assets', 'private', 'team-token.json');
@@ -51,4 +51,13 @@ test('未打包团队凭据时照常发布，Google 客户端文件需匹配团�
     const other = path.join(dir, 'other.json');
     await fs.writeFile(other, JSON.stringify({ installed: { client_id: 'someone-else', client_secret: 'x' } }));
     assert.equal(await readGoogleClient({ file: other }), null);
+});
+test('Google 客户端缺少 project_id 时不打包', async t => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'workbench-team-cred-'));
+    t.after(() => fs.rm(dir, { recursive: true, force: true }));
+    const file = path.join(dir, 'client.json');
+    await fs.writeFile(file, JSON.stringify({ installed: { client_id: GOOGLE_CLIENT_ID, client_secret: 'x' } }));
+    assert.equal(await readGoogleClient({ file }), null);
+    await fs.writeFile(file, JSON.stringify({ installed: { client_id: GOOGLE_CLIENT_ID, project_id: 'p', client_secret: 'x' } }));
+    assert.equal((await readGoogleClient({ file })).installed.project_id, 'p');
 });

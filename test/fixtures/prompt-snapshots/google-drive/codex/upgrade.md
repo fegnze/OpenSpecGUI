@@ -24,9 +24,10 @@
 ## 步骤
 
 1. **CLI（T1）**：运行 `gws --version`。不可用时运行 `npm install -g @googleworkspace/cli`；已安装时运行同一命令升级到最新版，再确认版本输出。
-2. **授权（T2）**：运行 `gws drive about get --params '{"fields":"user(emailAddress)"}'`。能返回邮箱即通过（Agent Workbench 已把此前在工作台完成的 Google 授权转存给 gws）。失败时运行 `gws auth login -s drive,docs`，把授权链接交给用户在浏览器完成，再核对。
-   - 若 login 报 `No OAuth client configured`，说明本机还没有团队的 OAuth 客户端：随包团队客户端 `~/.agent-workbench/catalog/google-drive/3.0.0/assets/private/client_secret.json` 存在时，把它复制为 `~/.config/gws/client_secret.json`（权限 600），再重新运行 login。随包文件不存在时，向用户索取团队 Google OAuth 客户端（Client ID `187762496343-0l1h0u28i593h5vor0379t9a2mei32e2.apps.googleusercontent.com`）的 Client Secret，按 `{"installed":{"client_id":"187762496343-0l1h0u28i593h5vor0379t9a2mei32e2.apps.googleusercontent.com","client_secret":"<Secret>","auth_uri":"https://accounts.google.com/o/oauth2/auth","token_uri":"https://oauth2.googleapis.com/token","redirect_uris":["http://localhost"]}}` 写入同一文件。Secret 不要回显，也不要写进回复或记录。
-   - 用户本轮无法完成授权时，T2 记为未达成并在 reason 中写明"等待 Google 授权"，其余目标照常完成。
+2. **授权（T2）**：运行 `gws drive about get --params '{"fields":"user(emailAddress)"}'`。能返回邮箱即通过（Agent Workbench 已把此前在工作台完成的 Google 授权转存给 gws）。失败时运行 `gws auth login -s drive,docs`。
+   - 若 login 报 `No OAuth client configured`，说明本机还没有团队的 OAuth 客户端：随包团队客户端 `~/.agent-workbench/catalog/google-drive/3.0.0/assets/private/client_secret.json` 存在时，把它复制为 `~/.config/gws/client_secret.json`（权限 600），再重新运行 login。随包文件缺少 project_id 等字段导致 gws 报错时，原样报告错误，不要自行改写文件。随包文件不存在时，向用户索取团队 Google OAuth 客户端（Client ID `187762496343-0l1h0u28i593h5vor0379t9a2mei32e2.apps.googleusercontent.com`）的 Client Secret，按 `{"installed":{"client_id":"187762496343-0l1h0u28i593h5vor0379t9a2mei32e2.apps.googleusercontent.com","client_secret":"<Secret>","auth_uri":"https://accounts.google.com/o/oauth2/auth","token_uri":"https://oauth2.googleapis.com/token","redirect_uris":["http://localhost"]}}` 写入同一文件。Secret 不要回显，也不要写进回复或记录。
+   - **等待授权完成**：授权命令会输出授权链接并等待浏览器回调。运行 `open '<授权链接>'` 在本机浏览器打开授权页，同时在回复中给出该链接，告诉用户"请在打开的页面完成授权"。让授权命令在前台运行到结束；宿主限制单条命令时长时，改为每 10 秒复查一次授权状态，最多等待 10 分钟。授权完成并复核通过后，才继续后面的步骤。
+   - 只有用户明确表示本轮无法授权，或等待超时，才把 T2 记为未达成，并在 reason 中写明原因。
 3. **官方 Skills（T3）**：运行 `npx skills add https://github.com/googleworkspace/cli/tree/main/skills/gws-shared -g -y`、`npx skills add https://github.com/googleworkspace/cli/tree/main/skills/gws-drive -g -y` 和 `npx skills add https://github.com/googleworkspace/cli/tree/main/skills/gws-docs -g -y`。安装后确认 `~/.agents/skills/gws-shared/SKILL.md`、`~/.agents/skills/gws-drive/SKILL.md`、`~/.agents/skills/gws-docs/SKILL.md` 都存在；~/.agents/skills 下缺少时，从 `~/.agents/skills/` 中的同名目录建立符号链接。不要修改 Skill 文件内容。
 4. **清理旧接入（T4）**：当前工作目录是 Git 工作树时：工作树 `.codex/config.toml` 中若有 `[mcp_servers.workbench-google-drive]`，删除该段（文件因此变空时删除文件）；在 Claude Code 中运行 `claude mcp get workbench-google-drive`，若存在 local 范围的登记，运行 `claude mcp remove --scope local workbench-google-drive`（在其他宿主中执行时也可检查并清理）。DeepSeek Harness 的旧接入由工作台插件提供，无需清理。
 
@@ -53,6 +54,7 @@
 - 记录位置：本机 → ~/.agent-workbench/records/codex/google-drive.json
 - 固定字段：schemaVersion=1，capabilityId=google-drive，capabilityVersion=3.0.0，digest=<DIGEST>，host=codex，operation=upgrade
 - scope：{"type":"generic"}
+- 需要用户授权、登录或提供信息时，先打开授权页或明确提示用户操作，等待用户完成并复核后再写记录；不要先写未达成再让用户事后处理。只有用户明确表示本轮无法完成或等待超时，才记为 not-achieved。
 - result：所有目标状态都通过验证时为 achieved，否则为 not-achieved 并在 reason 中说明原因。
 - verification：每条验证标准一项，写明 id、target、passed 和 evidence（实际看到的结果）。
 - placements：实际写入的位置，如 {"type":"context-block","path":"<文件>","blockId":"google-drive"}。
