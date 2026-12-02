@@ -22,7 +22,12 @@
 
 ## 步骤
 
-1. **取得令牌**：运行 `security find-generic-password -a agent-workbench -s dev.openspec.gui.team.cv-test1 -w`。读不到时向用户索取令牌，再运行 `security add-generic-password -U -a agent-workbench -s dev.openspec.gui.team.cv-test1 -w '<令牌>'` 存入钥匙串，供其他宿主复用。令牌不要回显，也不要写进回复或记录。
+1. **取得令牌**：依次尝试，取到即停：
+   - 钥匙串：`security find-generic-password -a agent-workbench -s dev.openspec.gui.team.cv-test1 -w`。
+   - 随包团队令牌：读取 `~/.agent-workbench/catalog/cv-test1/2.0.0/assets/private/team-token.json` 的 token 字段。取到后运行 `security add-generic-password -U -a agent-workbench -s dev.openspec.gui.team.cv-test1 -w '<令牌>'` 存入钥匙串供复用；存不进时直接使用。
+   - 以上都没有时，向用户索取令牌，并按上一条存入钥匙串。
+
+   令牌不要回显，也不要写进回复或记录；记录中只写令牌来源（钥匙串 / 随包 / 用户提供）。
 2. **验证令牌（T2）**：
 
    ```bash

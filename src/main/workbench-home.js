@@ -238,7 +238,10 @@ async function writeVersion(versionDir, digest, appVersion, output) {
         for (const [name, content] of Object.entries(output)) {
             const file = path.join(staging, name);
             await fs.mkdir(path.dirname(file), { recursive: true });
-            await fs.writeFile(file, content);
+            // assets/private 下是随包团队凭据，只允许本人读取。
+            const isPrivate = name.split(path.sep).slice(0, 2).join('/') === 'assets/private';
+            await fs.writeFile(file, content, isPrivate ? { mode: 0o600 } : undefined);
+            if (isPrivate) { await fs.chmod(file, 0o600); }
         }
         if (existing) {
             const old = versionDir + '.old-' + crypto.randomBytes(4).toString('hex');

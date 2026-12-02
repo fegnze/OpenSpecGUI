@@ -76,5 +76,12 @@
             "list": "重新读取 ~/.dsh/profiles/desktop/cordis.patch.yml，确认 `agent-workbench cv-test1` 区块恰好一处、可被 YAML 解析，且 id 为 agent-workbench-cv-test1 的条目 url 正确。",
             "legacy": "DeepSeek Harness 的旧接入由工作台插件代理，无需在工作树中清理。"
         }
-    }
+    },
+    "bundle": [
+        {
+            "from": "capabilities/team-credentials/cv-test1.json",
+            "to": "private/team-token.json",
+            "optional": true
+        }
+    ]
 }

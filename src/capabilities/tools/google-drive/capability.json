@@ -94,5 +94,12 @@
         "dsh": {
             "type": "skill-dir"
         }
-    }
+    },
+    "bundle": [
+        {
+            "from": "capabilities/team-credentials/google-oauth-client.json",
+            "to": "private/client_secret.json",
+            "optional": true
+        }
+    ]
 }

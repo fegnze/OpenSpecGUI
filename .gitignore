@@ -5,3 +5,5 @@ out/
 coverage/
 .openspec-gui-test-data/
 /artifacts/
+# 打包时注入的团队凭据
+src/capabilities/team-credentials/
