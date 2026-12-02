@@ -284,12 +284,13 @@ function registerClaude(root, installation, remove = false) {
     const claude = findCommand('claude');
     if (!claude) { throw new SetupError('CLAUDE_CLI_REQUIRED', '找不到 claude 命令，无法登记 Claude Code 的启动工具'); }
     spawnSync(claude.file, ['mcp', 'remove', '--scope', 'local', SERVER], { cwd: root, stdio: 'ignore' });
-    if (remove) { return { type: 'claude-local-mcp', name: SERVER }; }
+    const legacy = removeLegacyClaudeProjectEntry(root);
+    if (remove) { return { type: 'claude-local-mcp', name: SERVER, legacy }; }
     const entry = { type: 'stdio', command: process.execPath,
         args: [path.join(installation.directory, 'installed-capability-runtime.cjs'), installation.snapshotFile, '--mcp'] };
     const result = spawnSync(claude.file, ['mcp', 'add-json', '--scope', 'local', SERVER, JSON.stringify(entry)], { cwd: root, encoding: 'utf8' });
     if (result.status !== 0) { throw new SetupError('CLAUDE_REGISTRATION_FAILED', '登记 Claude Code 启动工具失败：' + (result.stderr || '').trim()); }
-    return { type: 'claude-local-mcp', name: SERVER };
+    return { type: 'claude-local-mcp', name: SERVER, legacy };
 }
 
 function registerDsh(installData) {
@@ -332,23 +333,67 @@ function walk(dir) {
         entry.isDirectory() ? walk(path.join(dir, entry.name)) : [path.join(dir, entry.name)]);
 }
 
-/** 移除旧接入方式复制到工作树中的 Skill 副本及其本地忽略区块。 */
-function cleanupWorktree(root) {
+// 旧接入方式按宿主在工作树中放置 Skill 副本；只清理当前宿主自己的副本，其他宿主可能仍在使用旧安装。
+const LEGACY_SKILL_DIRS = { codex: ['.codex/skills', '.agents/skills'], claude: ['.claude/skills'], dsh: ['.dsh/skills'] };
+
+function within(parent, target) {
+    const relative = path.relative(parent, target);
+    return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative));
+}
+
+/** 移除当前宿主由旧接入方式复制到工作树的 Skill 副本和本宿主的忽略区块，保留其他宿主的副本与区块。 */
+function cleanupWorktree(root, host) {
     const removed = [];
-    for (const relative of ['.agents/skills/' + ID, '.claude/skills/' + ID, '.codex/skills/' + ID, '.dsh/skills/' + ID]) {
-        const target = path.join(root, relative);
-        if (!fs.existsSync(target)) { continue; }
-        const tracked = spawnSync('git', ['-C', root, 'ls-files', '--error-unmatch', relative], { stdio: 'ignore' }).status === 0;
-        if (!tracked) { fs.rmSync(target, { recursive: true, force: true }); removed.push(relative); }
+    const preserved = [];
+    const ownReal = LEGACY_SKILL_DIRS[host].map(dir => {
+        const target = path.join(root, dir, ID);
+        try { return fs.lstatSync(target).isSymbolicLink() ? null : fs.realpathSync(target); } catch { return null; }
+    }).filter(Boolean);
+    for (const [other, dirs] of Object.entries(LEGACY_SKILL_DIRS)) {
+        for (const dir of dirs) {
+            const relative = dir + '/' + ID;
+            const target = path.join(root, relative);
+            let stat;
+            try { stat = fs.lstatSync(target); } catch { continue; }
+            let mine = other === host;
+            // 链接只有在指向本宿主自己的副本时才属于本宿主；指向其他宿主副本的链接保留。
+            if (mine && stat.isSymbolicLink()) {
+                let real = null;
+                try { real = fs.realpathSync(target); } catch { /* 悬空链接 */ }
+                mine = !real || ownReal.some(item => within(item, real));
+            }
+            if (!mine) { preserved.push(relative); continue; }
+            const tracked = spawnSync('git', ['-C', root, 'ls-files', '--error-unmatch', relative], { stdio: 'ignore' }).status === 0;
+            if (tracked) { preserved.push(relative + '（Git 已跟踪）'); continue; }
+            fs.rmSync(target, { recursive: true, force: true });
+            removed.push(relative);
+        }
     }
     try {
         const exclude = git(root, 'rev-parse', '--git-path', 'info/exclude');
         const file = path.isAbsolute(exclude) ? exclude : path.join(root, exclude);
         const text = fs.readFileSync(file, 'utf8');
-        const next = text.replace(new RegExp('# BEGIN Agent Workbench [^\\n]* ' + ID + '\\n[\\s\\S]*?# END Agent Workbench [^\\n]* ' + ID + '\\n?', 'g'), '');
-        if (next !== text) { fs.writeFileSync(file, next); removed.push('info/exclude 区块'); }
+        const marker = ' ' + host + ' ' + ID;
+        const next = text.replace(/# BEGIN Agent Workbench [^\n]*\n[\s\S]*?# END Agent Workbench [^\n]*\n?/g,
+            block => block.split('\n', 1)[0].endsWith(marker) ? '' : block);
+        if (next !== text) { fs.writeFileSync(file, next); removed.push('info/exclude 中 ' + host + ' 的区块'); }
     } catch { /* 无 exclude 文件 */ }
-    return removed;
+    return { removed, preserved };
+}
+
+/** 删除旧接入方式在工作树 .mcp.json 中登记的同名启动工具（项目作用范围），只处理指向独立安装目录的条目。 */
+function removeLegacyClaudeProjectEntry(root) {
+    const file = path.join(root, '.mcp.json');
+    let data;
+    try { data = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; }
+    const entry = data && data.mcpServers && data.mcpServers[SERVER];
+    if (!entry || !JSON.stringify(entry.args || []).includes('agent-installations')) { return null; }
+    const tracked = spawnSync('git', ['-C', root, 'ls-files', '--error-unmatch', '.mcp.json'], { stdio: 'ignore' }).status === 0;
+    if (tracked) { return '.mcp.json 已被 Git 跟踪，保留其中的旧登记'; }
+    delete data.mcpServers[SERVER];
+    if (!Object.keys(data.mcpServers).length) { delete data.mcpServers; }
+    if (!Object.keys(data).length) { fs.rmSync(file); } else { fs.writeFileSync(file, JSON.stringify(data, null, 2) + '\n'); }
+    return '.mcp.json 中的旧项目级登记';
 }
 
 async function main(argv) {
@@ -375,9 +420,9 @@ async function main(argv) {
     const installation = writeInstallation({ root, host, installData, config, version });
     const registration = host === 'codex' ? registerCodex(root, installation) : host === 'claude' ? registerClaude(root, installation) : registerDsh(installData);
     const skill = host === 'dsh' ? null : hostSkill(host, flags.skillsDir);
-    const cleaned = cleanupWorktree(root);
+    const { removed: cleaned, preserved } = cleanupWorktree(root, host);
     return { ok: true, root, repository, host, version, revision: installation.revision, snapshot: installation.snapshotFile,
-        actor: config.actor, registration, skill, cleaned };
+        actor: config.actor, registration, skill, cleaned, preserved };
 }
 
 if (require.main === module) {
@@ -387,4 +432,4 @@ if (require.main === module) {
     });
 }
 
-module.exports = { main, normalizeRepository, tomlSection, actorMapping, installedDataPath };
+module.exports = { main, normalizeRepository, tomlSection, actorMapping, installedDataPath, cleanupWorktree, removeLegacyClaudeProjectEntry };

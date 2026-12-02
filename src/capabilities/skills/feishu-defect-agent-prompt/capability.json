@@ -1,7 +1,7 @@
 {
     "id": "feishu-defect-agent",
     "name": "飞书缺陷 Agent",
-    "version": "2.0.0",
+    "version": "2.0.1",
     "kind": "skill",
     "summary": "从飞书项目获取缺陷，按本轮选择排查或修复并逐条回写结果。",
     "whenToUse": "在 WorldTourCasino 中，用户要求处理、排查或修复飞书缺陷，提供飞书项目缺陷或视图链接，或要求继续、恢复缺陷任务时。",
@@ -125,7 +125,7 @@
         },
         {
             "id": "T3",
-            "description": "Codex、Claude Code 的用户级 Skills 目录中有飞书缺陷 Skill；工作树中没有旧接入方式复制的 Skill 副本。"
+            "description": "Codex、Claude Code 的用户级 Skills 目录中有飞书缺陷 Skill；工作树中本宿主由旧接入方式复制的 Skill 副本已移除，其他宿主的旧副本、旧登记和忽略规则保持不变。"
         }
     ],
     "verification": [
@@ -142,7 +142,7 @@
         {
             "id": "V3",
             "target": "T3",
-            "description": "Skills 目录中的 feishu-defect-agent/SKILL.md 存在（DeepSeek Harness 通过插件提供，不检查）；setup 输出的 cleaned 列出已清理的旧副本。",
+            "description": "Skills 目录中的 feishu-defect-agent/SKILL.md 存在（DeepSeek Harness 通过插件提供，不检查）；setup 输出的 cleaned 只含本宿主的副本与区块，preserved 列出保留的其他宿主副本。",
             "hosts": [
                 "codex",
                 "claude"
@@ -162,17 +162,17 @@
         "codex": {
             "type": "skill-dir",
             "check": "工作树 `.codex/config.toml` 中有 `[mcp_servers.workbench-feishu-defect-agent]`，args 指向 setup 输出的 snapshot。",
-            "skillCheck": "`~/.agents/skills/feishu-defect-agent/SKILL.md` 存在，并列出 setup 输出的 cleaned。"
+            "skillCheck": "`~/.agents/skills/feishu-defect-agent/SKILL.md` 存在；列出 setup 输出的 cleaned 和 preserved，cleaned 中不得出现其他宿主的目录或区块。"
         },
         "claude": {
             "type": "skill-dir",
             "check": "在工作树中运行 `claude mcp get workbench-feishu-defect-agent`，作用范围为 local。",
-            "skillCheck": "`~/.claude/skills/feishu-defect-agent/SKILL.md` 存在，并列出 setup 输出的 cleaned。"
+            "skillCheck": "`~/.claude/skills/feishu-defect-agent/SKILL.md` 存在；列出 setup 输出的 cleaned、preserved 和 registration.legacy，cleaned 中不得出现其他宿主的目录或区块。"
         },
         "dsh": {
             "type": "skill-dir",
             "check": "~/.dsh/profiles/desktop/cordis.patch.yml 中有 `openspec-gui-workbench` 插件条目；setup 输出 restartRequired 为 true 时提醒用户重启 DeepSeek Harness。",
-            "skillCheck": "DeepSeek Harness 通过插件提供启动工具，列出 setup 输出的 cleaned 即可。"
+            "skillCheck": "DeepSeek Harness 通过插件提供启动工具；列出 setup 输出的 cleaned 和 preserved，cleaned 中不得出现其他宿主的目录或区块。"
         }
     }
 }

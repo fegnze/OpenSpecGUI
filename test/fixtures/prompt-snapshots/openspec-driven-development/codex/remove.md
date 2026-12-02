@@ -45,6 +45,6 @@
 - result：所有目标状态都通过验证时为 achieved，否则为 not-achieved 并在 reason 中说明原因。
 - verification：每条验证标准一项，写明 id、target、passed 和 evidence（实际看到的结果）。
 - placements：实际写入的位置，如 {"type":"context-block","path":"<文件>","blockId":"openspec-driven-development"}。
-- reportedAt：ISO 8601 时间。
+- reportedAt：写入记录时运行 `date -u +%Y-%m-%dT%H:%M:%SZ` 得到的当前时间，不要估算或沿用其他记录的时间。
 - 不得在记录中写入令牌、密钥或其他凭据。
 - 写入记录即通知 Agent Workbench，已打开的工作台会自动刷新状态，无需其他操作。

@@ -4,7 +4,7 @@
     "kind": "skill",
     "name": "飞书缺陷 Agent",
     "description": "从飞书项目获取缺陷，按本轮选择排查或修复并逐条回写结果。",
-    "version": "2.0.0",
+    "version": "2.0.1",
     "source": "skills/feishu-defect-agent-prompt/capability.json",
     "origin": "Agent Workbench",
     "delivery": "prompt",
