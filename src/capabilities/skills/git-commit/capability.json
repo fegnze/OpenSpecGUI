@@ -1,9 +1,9 @@
 {
     "id": "git-commit",
     "name": "WTC 提交与推送",
-    "version": "2.0.0",
+    "version": "3.0.0",
     "kind": "skill",
-    "summary": "检查已收口的改动，按 WTC 路径和提交规则暂存、提交并推送。",
+    "summary": "自成整体的提交与推送 Skill：检查已收口的改动，按 WTC 路径和提交规则暂存、提交并推送；不依赖仓库里的 Skill、文档或脚本。",
     "whenToUse": "在 WorldTourCasino 仓库中，用户明确要求提交、推送或 git push 时。",
     "strength": "on-demand",
     "scope": {
@@ -21,23 +21,44 @@
     "targetStates": [
         {
             "id": "T1",
-            "description": "宿主的用户级 Skills 目录中有与随包一致的 git-commit Skill，或当前仓库已自带 git-commit Skill。"
+            "description": "宿主的用户级 Skills 目录中有与随包一致的 git-commit Skill（含脚本和参考文档）。"
         },
         {
             "id": "T2",
             "description": "工作树中没有 Agent Workbench 旧接入方式留下的 git-commit 副本和本地忽略区块。"
+        },
+        {
+            "id": "T3",
+            "description": "适用仓库的主分支不再自带早期 git-commit Skill，也不再引用它；当前分支已包含这次仓库迁移。"
         }
     ],
     "verification": [
         {
             "id": "V1",
             "target": "T1",
-            "description": "Skills 目录中 git-commit/SKILL.md 与随包内容一致；或仓库中已提交的 git-commit Skill 路径。"
+            "description": "{{host.skillsDir}}/git-commit/SKILL.md 存在，且与随包内容一致。",
+            "probe": {
+                "type": "file-exists",
+                "path": "{{host.skillsDir}}/git-commit/SKILL.md"
+            }
         },
         {
             "id": "V2",
             "target": "T2",
             "description": ".git/info/exclude 中没有 `# BEGIN Agent Workbench … git-commit` 区块，对应的旧副本已删除。"
+        },
+        {
+            "id": "V3",
+            "target": "T3",
+            "description": "工作台只读比对主分支、当前分支和工作树：仓库中没有早期 git-commit Skill。记录中写明主分支名和迁移提交的完整哈希。",
+            "probe": {
+                "type": "repo-baseline",
+                "absent": [
+                    ".claude/skills/git-commit",
+                    ".agents/skills/git-commit",
+                    ".codex/skills/git-commit"
+                ]
+            }
         }
     ],
     "prompts": {

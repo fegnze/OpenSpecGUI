@@ -15,7 +15,7 @@
     "kind": "skill",
     "name": "WTC 提交与推送",
     "description": "检查已收口的改动，按 WTC 路径和提交规则暂存、提交并推送。",
-    "version": "2.0.0",
+    "version": "3.0.0",
     "source": "skills/git-commit/capability.json",
     "origin": "LuckyZen/WorldTourCasino@cdc79728e92 · .claude/skills/git-commit",
     "delivery": "prompt"

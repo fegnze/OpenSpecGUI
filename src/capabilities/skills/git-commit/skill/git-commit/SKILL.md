@@ -6,7 +6,7 @@ allowed-tools: Bash, Read, Glob
 
 # Git 提交与推送
 
-此版本仅用于已绑定的 WorldTourCasino 仓库及其工作树。使用 Node.js 和 Git，并按该仓库的 AGENTS.md、项目脚本及相对文档路径执行。以下命令中的 `SKILL_DIR` 表示当前宿主实际加载的本 Skill 目录，应先按此位置设置 shell 变量。仓库工作目录继续使用目标检出。
+此版本仅用于已绑定的 WorldTourCasino 仓库及其工作树。只依赖本 Skill 目录中的脚本和参考文档、Node.js 和 Git，不依赖仓库里的提交类 Skill、规则文档或项目脚本；仓库自己的 AGENTS.md 等规则仍然有效，与本 Skill 冲突时询问用户。以下命令中的 `SKILL_DIR` 表示当前宿主实际加载的本 Skill 目录，应先按此位置设置 shell 变量。仓库工作目录继续使用目标检出。
 
 ## 边界
 
@@ -22,9 +22,7 @@ allowed-tools: Bash, Read, Glob
 - 多仓库按 `docs/`、`vscode-extensions/`、主项目顺序分别提交。
 - 提交信息默认使用中文，不得包含 AI 标识。
 - 主项目标题使用 `[类型] 产品代号：描述`；非业务变更可省略产品代号。子项目使用 `docs: 描述` 或 `扩展名: 描述`。
-- 提交信息必须包含简洁标题和真实变更详情。类型或产品映射不明确时读取：
-  - `docs/工程-工具/ai-rules/shared/git-commit-types.md`
-  - `docs/工程-工具/ai-rules/WTC/git-commits.md`
+- 提交信息必须包含简洁标题和真实变更详情。类型或产品映射不明确时读取 `references/commit-rules.md`（提交类型、主项目格式、分支与产品代号映射、构建产物清单）。
 - 需要详细提交信息模板或示例时，读取 `references/commit-message.md`。
 
 ## 两批次快速路径
@@ -44,7 +42,7 @@ node "$SKILL_DIR/scripts/git_commit_helper.js" prepare \
 
 程序在 fetch 前拒绝无 upstream、构建产物、已有 staged 内容或不完整任务范围；fetch 后再次绑定分支、upstream、remote、任务内容和暂存区，并返回 `token.head`、`token.scopeDigest`、任务范围、其他脏文件及 ahead/behind。确认待提交范围、提交说明和推送目标与有效收口一致。
 
-已有有效 OpenSpec 归档提醒时直接复用；没有时只运行一次 `npm run --silent list:openspec`。仅当提交涉及 `openspec/` 时运行 `npm run check:openspec`。
+已有有效 OpenSpec 归档提醒时直接复用；没有时只运行一次 `openspec list --json`（全局 OpenSpec CLI），把任务总数大于零且已完成数等于总数的 active change 作为非阻断提醒。仅当提交涉及 `openspec/` 时运行 `openspec validate --all --strict --no-interactive`；仓库的 package.json 定义了 `check:openspec` 时改运行 `npm run check:openspec`（包含项目自己的语言门禁）。
 
 ### 批次二：deliver
 
