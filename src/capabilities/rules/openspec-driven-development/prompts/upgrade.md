@@ -14,7 +14,7 @@
 1. **CLI（T1）**：运行 `openspec --version`。不是 {{baselineVersion}} 时，确认 Node.js 满足 {{nodeRange}}，再运行 `npm install -g {{packageName}}@{{baselineVersion}}`。Node.js 版本不满足时停止，记录为未达成并说明原因。
 2. **Skills（T2）**：运行 `openspec init --scope global --tools {{tools}} --no-animation`，然后确认上述每个 Skill 的 SKILL.md 都存在。
 3. **项目（T3，仓库级，只在主分支做一次）**：当前工作目录不是适用仓库的工作树时，询问用户工作树路径；用户不提供时，T3 记为未达成并说明原因。在工作树中：
-   1. 确定主分支：运行 `git symbolic-ref --short refs/remotes/origin/HEAD`（如 `origin/classic_vegas`），再运行 `git fetch origin <主分支>`。
+   1. 确定主分支：运行 `git symbolic-ref --short refs/remotes/origin/HEAD`（如 `origin/classic_vegas`），再运行 `git fetch origin <主分支>`（只更新远端引用，不要用 `git pull`）。获取失败时无法确认主分支状态，也无法推送：T3 记为未达成，reason 写明"无法获取远端"，不要继续迁移。
    2. 检查主分支是否已完成迁移：`git show origin/<主分支>:package.json` 的依赖中没有 `{{packageName}}`，且 `git ls-tree` 在 `origin/<主分支>` 中找不到 `.claude/skills/openspec*`、`.claude/skills/.openspec-target`、`.claude/commands/opsx`、`.codex/skills/openspec*`、`.agents/skills/openspec*`。
    3. **主分支已完成**：不要在当前分支重做迁移。当前分支（HEAD）仍有上述内容时，告诉用户需要把主分支合并进当前分支，征得同意后运行 `git merge origin/<主分支>`；遇到冲突停下交给用户。工作树里若有与迁移相同的未提交改动，合并前先与用户确认丢弃。用户不同意合并时，T3 记为未达成，reason 写"当前分支缺少主分支的仓库迁移"。
    4. **主分支未完成**：基于远端主分支创建临时工作树：`git worktree add --detach <临时目录> origin/<主分支>`。在临时工作树中移除依赖清单和锁文件中的 `{{packageName}}`、官方生成的 Skills 和命令；项目自写的治理脚本、测试、文档和 OpenSpec 配置如引用了旧入口，一并修改，并运行项目自己的检查。遵循仓库的提交约定（项目内有提交规范或提交 Skill 时按它执行），只暂存这次迁移的文件，提交后运行 `git push origin HEAD:<主分支>`。推送被拒绝时重新获取主分支并在其上重做，不要强制推送。完成后删除临时工作树，并按第 3 步处理当前分支。不要改动用户当前工作树中与迁移无关的文件。

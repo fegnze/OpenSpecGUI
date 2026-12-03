@@ -29,7 +29,7 @@ function displayHomeFor(home) {
 function shown(displayHome, ...parts) { return [displayHome, ...parts].join('/'); }
 
 // 渲染方式变化时递增，使已发布的同版本目录按新写法重新生成。
-const RENDER_VERSION = 4;
+const RENDER_VERSION = 5;
 const APP_VERSION = require('../../package.json').version;
 
 // 摘要只反映能力内容和渲染方式；工作台版本不同但能力内容相同时，提示词仍可执行。
@@ -101,6 +101,8 @@ function syncPrompt({ displayHome, host, hostInfo, appVersion, embedded = false 
         '## 2. 确定仓库',
         '',
         '在当前工作目录运行 `git remote get-url origin`，把结果规范为仓库标识：小写，去掉协议、认证信息（@ 之前的部分）和 .git 后缀，并把 `host:owner/repo` 写成 `host/owner/repo`，例如 `github.com/luckyzen/worldtourcasino`。不在 Git 仓库中或没有 origin 时，仓库标识为空。',
+        '',
+        '有 origin 时，接着运行 `git fetch origin`，让本机的远端分支信息保持最新：工作台判断状态和后面各能力检查主分支，都依据本机已有的远端引用。获取只更新远端引用，不改动工作树和当前分支，不要用 `git pull`；需要把主分支合并进当前分支时，由对应能力的提示词征得用户同意后再做。获取失败（离线或无权限）时，告诉用户并继续，但在汇总中注明"远端信息可能不是最新"，并且不要执行需要推送的步骤。',
         '',
         '## 3. 筛选适用能力',
         '',

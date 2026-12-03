@@ -1,0 +1,1 @@
+{"change":"fetch-before-repository-checks","workbenchVersion":"0.9.17","result":"全量 318 项中 Squirrel 更新测试在负载下失败，单独运行通过；本机与 ghost-mac 发布的同步提示词和入口升级提示词均含 git fetch origin 步骤"}
