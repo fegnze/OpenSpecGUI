@@ -20,7 +20,7 @@
 
 ## 步骤
 
-1. 查看 ~/.agent-workbench/records/ 下其他宿主目录中是否有 google-drive 的已达成记录。没有其他宿主在用，且 ~/.agents/skills 下的 gws-shared、gws-drive、gws-docs 是指向 `~/.agents/skills` 的符号链接时，删除这些链接；其他情况保留。
+1. 查看 ~/.agent-workbench/records/ 下其他宿主目录中是否有 google-drive 的已接入记录。没有其他宿主在用，且 ~/.agents/skills 下的 gws-shared、gws-drive、gws-docs 是指向 `~/.agents/skills` 的符号链接时，删除这些链接；其他情况保留。
 2. 不要卸载 gws，也不要退出它的登录。
 
 ## 验证

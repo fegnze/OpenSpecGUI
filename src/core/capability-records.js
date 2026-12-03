@@ -15,7 +15,7 @@ const STATUS = Object.freeze({
     notAchieved: 'not-achieved', abnormal: 'abnormal', notApplicable: 'not-applicable', unsupported: 'unsupported'
 });
 const STATUS_LABELS = Object.freeze({
-    'not-installed': '未接入', achieved: '已达成', 'upgrade-available': '待升级',
+    'not-installed': '未接入', achieved: '已接入', 'upgrade-available': '待升级',
     'not-achieved': '未达成', abnormal: '异常', 'not-applicable': '不适用', unsupported: '不支持'
 });
 
@@ -134,8 +134,12 @@ function computeStatus({ declaration, record, recordErrors = [], probes = [] }) 
         const failed = record.verification.filter(item => !item.passed).map(item => item.target + '：' + item.evidence);
         return { status: STATUS.notAchieved, reasons: record.reason ? [record.reason, ...failed] : failed };
     }
-    const mismatched = probes.filter(probe => !probe.ok).map(probe => probe.detail);
-    if (mismatched.length) { return { status: STATUS.abnormal, reasons: mismatched }; }
+    const failed = probes.filter(probe => !probe.ok);
+    if (failed.length) {
+        // 探测可给出更具体的状态（如仓库迁移未完成为未达成）；未给出时视为异常。
+        const status = failed.some(probe => !probe.status || probe.status === STATUS.abnormal) ? STATUS.abnormal : STATUS.notAchieved;
+        return { status, reasons: failed.map(probe => probe.detail) };
+    }
     if (compareVersions(record.capabilityVersion, declaration.version) < 0) {
         return { status: STATUS.upgrade, reasons: ['本机为 ' + record.capabilityVersion + '，当前版本 ' + declaration.version] };
     }

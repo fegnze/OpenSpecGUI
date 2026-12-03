@@ -1,0 +1,18 @@
+{
+  "change": "add-repository-baseline-check",
+  "recordedAt": "2026-12-03T07:35:13.899Z",
+  "workbenchVersion": "0.9.16",
+  "wtcMigration": {
+    "branch": "classic_vegas",
+    "commit": "159fd8760128a729d47206fc11724fc85f9862c7",
+    "files": 34,
+    "method": "基于 origin/classic_vegas 的临时工作树，只应用迁移路径，归档 migrate-openspec-to-workbench-global 后提交推送"
+  },
+  "probe": {
+    "localFeatureBranch": "codex/cv-v969-sync-trial：not-achieved，当前分支缺少主分支 classic_vegas 的仓库迁移，合并 classic_vegas 后即可接入（工作树中有未提交的同类改动，合并前请丢弃）",
+    "ghostMacFeatureBranch": "codex/cv-v969-sync-trial：与本机相同的判断",
+    "cleanClassicVegasWorktree": "ok：主分支 classic_vegas 和当前分支均符合仓库基线"
+  },
+  "tests": "全量 317 项通过；repo-baseline 合成仓库测试覆盖主分支未迁移/未提交、只在当前分支、需合并主分支及合并后通过、工作树重新出现、非 Git 工作树",
+  "notDone": "两台机器的 WTC 特性分支尚未合并 classic_vegas，需用户决定后合并"
+}

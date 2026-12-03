@@ -13,7 +13,7 @@ const STRENGTHS = Object.freeze(['on-demand', 'resident', 'enforced']);
 const KINDS = Object.freeze(['skill', 'mcp', 'tool', 'rule']);
 const OPERATIONS = Object.freeze(['access', 'upgrade', 'remove']);
 const PLACEMENTS = Object.freeze(['context-block', 'hook', 'skill-dir', 'mcp-server']);
-const PROBES = Object.freeze(['block', 'file-exists', 'command-version']);
+const PROBES = Object.freeze(['block', 'file-exists', 'command-version', 'repo-baseline']);
 const PROBE_COMMANDS = Object.freeze(['openspec', 'node', 'npm', 'git', 'lark-cli', 'gws']);
 const ID = /^[a-z][a-z0-9-]{1,63}$/;
 const VERSION = /^\d+\.\d+\.\d+$/;
@@ -158,6 +158,14 @@ function validateProbe(id, probe) {
         if (!nonEmpty(probe.expect)) { errors.push('验证标准 ' + id + ' 需要 expect'); }
     } else if (probe.type === 'file-exists' && !nonEmpty(probe.path)) {
         errors.push('验证标准 ' + id + ' 需要 path');
+    } else if (probe.type === 'repo-baseline') {
+        const paths = probe.absent || [];
+        const deps = probe.packageForbid || [];
+        if (!Array.isArray(paths) || !Array.isArray(deps) || !paths.length && !deps.length) {
+            errors.push('验证标准 ' + id + ' 的仓库基线需要 absent 或 packageForbid');
+        } else if (paths.some(item => !nonEmpty(item) || item.startsWith('/') || item.split('/').includes('..') || item.slice(0, -1).includes('*') && !path.posix.basename(item).includes('*'))) {
+            errors.push('验证标准 ' + id + ' 的 absent 必须是仓库内相对路径，通配符只能出现在最后一级');
+        }
     }
     return errors;
 }

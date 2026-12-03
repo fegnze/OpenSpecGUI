@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { validateRecord, computeStatus, recordFileName, STATUS, RECORD_SCHEMA } = require('../src/core/capability-records');
+const { validateRecord, computeStatus, recordFileName, STATUS, STATUS_LABELS, RECORD_SCHEMA } = require('../src/core/capability-records');
 
 const declaration = {
     id: 'sample-rule', version: '1.2.0',
@@ -37,7 +37,7 @@ test('缺少字段、格式版本不符和含凭据字段时给出具体问题',
     assert.ok(secret.some(message => message.includes('记录不得包含凭据字段')));
 });
 
-test('声称已达成但缺少验证证据时判为异常', () => {
+test('声称已接入但缺少验证证据时判为异常', () => {
     const incomplete = record({ verification: [{ id: 'V1', target: 'T1', passed: true, evidence: 'ok' }] });
     const errors = validateRecord(incomplete, declaration);
     assert.deepEqual(errors, ['目标状态 T2 缺少通过的验证结论']);
@@ -54,7 +54,7 @@ test('状态判定覆盖设计中的状态表', () => {
         ['格式无效', { record: record(), recordErrors: ['缺少字段 digest'] }, STATUS.abnormal],
         ['探测与记录不符', { record: record(), probes: [{ id: 'V1', ok: false, detail: '区块缺失' }] }, STATUS.abnormal],
         ['版本落后', { record: record({ capabilityVersion: '1.1.9' }) }, STATUS.upgrade],
-        ['已达成', { record: record(), probes: [{ id: 'V1', ok: true }] }, STATUS.achieved]
+        ['已接入', { record: record(), probes: [{ id: 'V1', ok: true }] }, STATUS.achieved]
     ];
     for (const [name, input, expected] of cases) {
         assert.equal(computeStatus({ declaration, ...input }).status, expected, name);
@@ -80,4 +80,15 @@ test('记录文件名按能力和仓库区分，本机接入使用固定文件�
 test('记录格式文件列出全部必填字段', () => {
     assert.ok(RECORD_SCHEMA.required.includes('verification'));
     assert.equal(RECORD_SCHEMA.properties.schemaVersion.const, 1);
+});
+test('探测给出未达成状态时采用该状态，未给出时视为异常', () => {
+    const declaration = { id: 'x', version: '1.0.0', verification: [{ id: 'V1', target: 'T1' }] };
+    const base = { schemaVersion: 1, capabilityId: 'x', capabilityVersion: '1.0.0', digest: 'd', host: 'codex', scope: { type: 'generic' },
+        operation: 'access', result: 'achieved', verification: [{ id: 'V1', target: 'T1', passed: true, evidence: 'ok' }], placements: [], reportedAt: '2026-12-03T00:00:00Z' };
+    const pending = computeStatus({ declaration, record: base, probes: [{ id: 'V1', ok: false, status: 'not-achieved', detail: '当前分支缺少主分支 classic_vegas 的仓库迁移' }] });
+    assert.equal(pending.status, STATUS.notAchieved);
+    assert.deepEqual(pending.reasons, ['当前分支缺少主分支 classic_vegas 的仓库迁移']);
+    const mixed = computeStatus({ declaration, record: base, probes: [{ id: 'V1', ok: false, status: 'not-achieved', detail: 'a' }, { id: 'V2', ok: false, detail: 'b' }] });
+    assert.equal(mixed.status, STATUS.abnormal);
+    assert.equal(STATUS_LABELS.achieved, '已接入');
 });

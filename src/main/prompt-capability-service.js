@@ -149,7 +149,7 @@ class PromptCapabilityService {
         if (record && !errors.length && record.operation !== 'remove' && record.result === 'achieved') {
             const checks = declaration.verification.filter(check => check.probe && (!check.hosts || check.hosts.includes(host)));
             probes = await Promise.all(checks.map(check => runProbe(check, {
-                homeDir: this.homeDir, hostInfo: hosts[host], declaration, params: { ...(declaration.params || {}), host: { id: host, ...hosts[host] } }, record, pathValue: this.pathValue
+                homeDir: this.homeDir, hostInfo: hosts[host], declaration, params: { ...(declaration.params || {}), host: { id: host, ...hosts[host] } }, record, pathValue: this.pathValue, projectRoot: this.projectRoot(declaration)
             })));
         }
         let result = computeStatus({ declaration, record, recordErrors: errors, probes });
@@ -171,6 +171,13 @@ class PromptCapabilityService {
             scope: declaration.scope.type === 'repository'
                 ? { type: 'repository', repositories: declaration.scope.repositories.map(normalizeRepository) } : { type: 'generic' }
         };
+    }
+
+    /** 适用仓库的工作树根目录；仓库基线检查只在当前项目属于该能力的仓库时使用。 */
+    projectRoot(declaration) {
+        if (declaration.scope.type !== 'repository') { return null; }
+        const project = this.getActive();
+        return project && project.rootPath || null;
     }
 
     async evaluate(item, repository) {

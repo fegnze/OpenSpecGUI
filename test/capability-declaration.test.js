@@ -143,3 +143,11 @@ test('接入方式支持 mcp-server，宿主资料给出 MCP 配置位置', () =
     assert.deepEqual(validateDeclaration(mcp, { hosts }), []);
     for (const host of Object.values(hosts)) { assert.match(host.mcpConfig, /^~\//); }
 });
+
+test('OpenSpec 能力的公开参数供业务仓库读取，格式与 WTC 治理脚本的校验一致', () => {
+    const params = require('../src/capabilities/rules/openspec-driven-development/capability.json').params;
+    assert.match(params.baselineVersion, /^\d+\.\d+\.\d+$/);
+    assert.match(params.nodeRange, /^>=\d+\.\d+\.\d+$/);
+    const skills = params.skills.split(',').map(name => name.trim());
+    assert.ok(skills.length > 0 && skills.every(name => /^openspec(?:-[a-z0-9]+)*$/.test(name)));
+});

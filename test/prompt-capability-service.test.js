@@ -8,6 +8,7 @@ const path = require('node:path');
 const { PromptCapabilityService } = require('../src/main/prompt-capability-service');
 const { registerIpc } = require('../src/main/ipc');
 const { recordFileName } = require('../src/core/capability-records');
+const { execFileSync } = require('node:child_process');
 
 const catalogRoot = path.join(__dirname, '..', 'src', 'capabilities');
 const pilot = require('../src/capabilities/rules/openspec-driven-development/capability.json');
@@ -21,8 +22,18 @@ async function setup(t, { origin = WTC } = {}) {
     await fs.writeFile(path.join(bin, 'openspec'), '#!/bin/sh\necho 2.2.0\n', { mode: 0o755 });
     const home = path.join(homeDir, '.agent-workbench');
     const state = { origin };
+    // 已完成仓库迁移的工作树：远端主分支和当前分支都不锁定 OpenSpec。
+    const env = { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@x', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@x' };
+    const seed = path.join(homeDir, 'seed');
+    await fs.mkdir(seed);
+    execFileSync('git', ['init', '-q', '-b', 'trunk'], { cwd: seed, env });
+    await fs.writeFile(path.join(seed, 'package.json'), JSON.stringify({ devDependencies: {} }));
+    execFileSync('git', ['add', '-A'], { cwd: seed, env });
+    execFileSync('git', ['commit', '-q', '-m', 'migrated'], { cwd: seed, env });
+    execFileSync('git', ['clone', '-q', seed, 'wtc'], { cwd: homeDir, env });
+    const root = path.join(homeDir, 'wtc');
     const service = new PromptCapabilityService({ catalogRoot, home, homeDir, pathValue: bin,
-        getActive: () => ({ id: 'p', rootPath: '/tmp/wtc' }), readOrigin: async () => state.origin, log: { error() {} } });
+        getActive: () => ({ id: 'p', rootPath: root }), readOrigin: async () => state.origin, log: { error() {} } });
     return { homeDir, home, service, state };
 }
 
@@ -66,7 +77,7 @@ test('列表区分本机接入与能力，并按记录、探测和旧区块判�
     await writeContext(homeDir, '<!-- agent-workbench:rule:openspec-driven-development-abc:begin -->\n旧\n<!-- agent-workbench:rule:openspec-driven-development-abc:end -->\n');
     assert.equal((await pilotStatus(service)).status, 'upgrade-available');
 
-    await writeContext(homeDir, '<!-- agent-workbench:openspec-driven-development:begin v=2.0.0 -->\n新\n<!-- agent-workbench:openspec-driven-development:end -->\n');
+    await writeContext(homeDir, '<!-- agent-workbench:openspec-driven-development:begin v=2.1.0 -->\n新\n<!-- agent-workbench:openspec-driven-development:end -->\n');
     const unreported = await pilotStatus(service);
     assert.equal(unreported.status, 'not-installed');
     assert.match(unreported.reasons[0], /缺少汇报记录/);
