@@ -156,8 +156,8 @@ async function repoBaseline(probe, { projectRoot, params, timeout }) {
         return { ok: false, status: 'not-achieved', detail: (w.length ? '主分支 ' + mainName + ' 尚未完成仓库迁移：' : '仓库迁移尚未提交到主分支 ' + mainName + '：') + brief(m) };
     }
     if (h.length) {
-        return { ok: false, status: 'not-achieved', detail: '当前分支缺少主分支 ' + mainName + ' 的仓库迁移，合并 ' + mainName + ' 后即可接入' +
-            (w.length ? '' : '（工作树中有未提交的同类改动，合并前请丢弃）') };
+        return { ok: false, status: 'not-achieved', detail: '当前分支缺少主分支 ' + mainName + ' 的仓库迁移，更新到 ' + mainName + ' 后即可接入' +
+            (w.length ? '（工作树中有未提交的同类改动，更新时以主分支版本为准）' : '') };
     }
     if (w.length) { return { ok: false, status: 'abnormal', detail: '工作树中重新出现：' + brief(w) }; }
     return { ok: true, detail: '主分支 ' + mainName + ' 和当前分支均符合仓库基线' };

@@ -72,7 +72,7 @@
 
 在当前工作目录运行 `git remote get-url origin`，把结果规范为仓库标识：小写，去掉协议、认证信息（@ 之前的部分）和 .git 后缀，并把 `host:owner/repo` 写成 `host/owner/repo`，例如 `github.com/luckyzen/worldtourcasino`。不在 Git 仓库中或没有 origin 时，仓库标识为空。
 
-有 origin 时，接着运行 `git fetch origin`，让本机的远端分支信息保持最新：工作台判断状态和后面各能力检查主分支，都依据本机已有的远端引用。获取只更新远端引用，不改动工作树和当前分支，不要用 `git pull`；需要把主分支合并进当前分支时，由对应能力的提示词征得用户同意后再做。获取失败（离线或无权限）时，告诉用户并继续，但在汇总中注明"远端信息可能不是最新"，并且不要执行需要推送的步骤。
+有 origin 时，接着运行 `git fetch origin`；当前分支有 upstream（`git rev-parse --abbrev-ref @{u}` 成功）时，再运行 `git pull --rebase --autostash`，让本机代码和远端引用都是最新。无关的未提交改动会被自动收起并在拉取后还原，不需要成员处理，也不要因此停下；不要使用会产生合并提交的 `git pull`。遇到真实冲突时不要自行裁决：变基在重放提交时停下（`git status` 显示 rebase in progress）的，运行 `git rebase --abort` 恢复原状；变基已完成但提示 `Applying autostash resulted in conflicts` 的，不要 abort（此时没有进行中的变基），改动安全地保存在 `git stash list` 的最新条目中。两种情况都用 `git diff --name-only --diff-filter=U` 或 `git status` 列出冲突文件，告诉成员，并把依赖最新代码的能力记为未达成。没有 upstream、游离 HEAD 或获取失败（离线、无权限）时，跳过拉取并在汇总中注明"代码或远端信息可能不是最新"，不要执行需要推送的步骤。不要强制推送。
 
 ## 2. 筛选适用能力
 

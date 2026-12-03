@@ -1,0 +1,1 @@
+{"change":"pull-rebase-before-repository-checks","workbenchVersion":"0.9.18","result":"在真实 Git 仓库上验证三类情形并写入测试：相同的未提交迁移与无关改动经 rebase --autostash 自动保留；本地改动与上游冲突时变基成功但还原冲突，rebase --abort 不可用，改动留在 stash；重放提交冲突时 rebase --abort 恢复。本机与 ghost-mac 发布的同步提示词和 OpenSpec 提示词均含新流程。全量 321 项中仅 Squirrel 更新测试在满载时失败，单独运行通过。"}
