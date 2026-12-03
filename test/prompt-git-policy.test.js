@@ -14,6 +14,7 @@ test('随包提示词、快照和同步提示词模板不得直接运行 git reb
     const root = path.join(__dirname, '..');
     const files = [path.join(root, 'src', 'main', 'workbench-home.js'),
         ...(await walk(path.join(root, 'src', 'capabilities'))).filter(file => /[\\/]prompts[\\/].*\.md$/.test(file) || /[\\/]blocks[\\/]/.test(file)),
+        ...(await walk(path.join(root, 'src', 'capabilities', 'skills', 'git-commit', 'skill'))).filter(file => file.endsWith('.md') && !file.endsWith('NOTICE.md')),
         ...(await walk(path.join(__dirname, 'fixtures', 'prompt-snapshots'))).filter(file => file.endsWith('.md'))];
     assert.ok(files.length > 20);
     for (const file of files) {
