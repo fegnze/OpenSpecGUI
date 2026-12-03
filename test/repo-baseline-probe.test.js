@@ -114,23 +114,23 @@ test('变基加自动收起：无关改动保留，相同的未提交迁移自�
     await fs.appendFile(path.join(work, '.claude/skills/custom/SKILL.md'), '\nwip');
     git(work, 'fetch', '-q', 'origin');
     assert.equal((await check(work)).status, 'not-achieved');
-    git(work, 'rebase', '--autostash', 'origin/trunk');
+    git(work, 'pull', '--rebase', '--autostash', 'origin', 'trunk');
     assert.equal(git(work, 'status', '--short').trim(), 'M .claude/skills/custom/SKILL.md');
     assert.equal(git(work, 'stash', 'list').trim(), '');
     assert.equal((await check(work)).ok, true);
 });
 
-test('与上游冲突的未提交改动：变基成功但还原冲突，此时没有进行中的变基，abort 不可用，改动留在 stash', async t => {
+test('与上游冲突的未提交改动：拉取成功但还原冲突，没有进行中的变基，改动留在 stash', async t => {
     const { dir, work } = await fixture(t);
     const other = path.join(dir, 'other');
     git(dir, 'clone', '-q', path.join(dir, 'origin.git'), 'other');
     await write(other, '.claude/skills/custom/SKILL.md', 'upstream'); git(other, 'commit', '-q', '-am', 'up'); git(other, 'push', '-q', 'origin', 'HEAD:trunk');
     await write(work, '.claude/skills/custom/SKILL.md', 'local edit');
     git(work, 'fetch', '-q', 'origin');
-    const rebase = attempt(work, 'rebase', '--autostash', 'origin/trunk');
-    assert.match(rebase.out + (rebase.ok ? '' : ''), /.*/);
+    const pull = attempt(work, 'pull', '--rebase', '--autostash', 'origin', 'trunk');
+    assert.equal(pull.ok, true);
     assert.match(git(work, 'status', '--short'), /^UU \.claude\/skills\/custom\/SKILL\.md/m);
-    assert.equal(attempt(work, 'rebase', '--abort').ok, false);
+    assert.doesNotMatch(git(work, 'status'), /rebase in progress/);
     assert.match(git(work, 'stash', 'list'), /autostash/);
     assert.match(git(work, 'diff', '--name-only', '--diff-filter=U'), /custom\/SKILL\.md/);
     // 属于迁移的路径可采用主分支版本；其余冲突保留给用户。
@@ -138,14 +138,12 @@ test('与上游冲突的未提交改动：变基成功但还原冲突，此时�
     assert.equal(git(work, 'diff', '--name-only', '--diff-filter=U').trim(), '');
 });
 
-test('重放提交时冲突：变基停在中途，abort 恢复原状', async t => {
+test('重放提交时冲突：拉取停在中途，可列出冲突文件，Agent 保持现场', async t => {
     const { dir, work } = await fixture(t);
     await write(work, 'package.json', JSON.stringify({ devDependencies: { eslint: '2' } })); git(work, 'commit', '-q', '-am', 'bump eslint');
     await pushMigrationToTrunk(dir);
     git(work, 'fetch', '-q', 'origin');
-    const before = git(work, 'rev-parse', 'HEAD').trim();
-    assert.equal(attempt(work, 'rebase', '--autostash', 'origin/trunk').ok, false);
+    assert.equal(attempt(work, 'pull', '--rebase', '--autostash', 'origin', 'trunk').ok, false);
     assert.match(git(work, 'status'), /rebase in progress/);
-    git(work, 'rebase', '--abort');
-    assert.equal(git(work, 'rev-parse', 'HEAD').trim(), before);
+    assert.match(git(work, 'diff', '--name-only', '--diff-filter=U'), /package\.json/);
 });

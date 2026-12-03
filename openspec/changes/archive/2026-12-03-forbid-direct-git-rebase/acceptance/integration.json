@@ -1,0 +1,1 @@
+{"change":"forbid-direct-git-rebase","workbenchVersion":"0.9.19","result":"pull --rebase --autostash origin <主分支> 在真实 Git 仓库上三类情形与直接变基一致并已写入测试；新增提示词扫描测试，源提示词、快照和同步模板均无 git rebase；本机与 ghost-mac 发布的提示词均无 git rebase。随包 WTC 提交 Skill 的 sync-recovery.md 仍含 git rebase @{upstream}，属 WTC 自有内容，待用户决定。全量 322 项中仅 Squirrel 更新测试在满载时失败，单独运行通过。"}
