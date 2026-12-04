@@ -71,6 +71,11 @@ test('「Agent 配置」展示本机接入和能力状态矩阵，按记录更�
         var copied = await app.evaluate(function (api) { return api.clipboard.readText(); });
         var published = await fs.readFile(path.join(home, 'catalog', pilotId, pilot.version, 'prompts', 'dsh', 'access.md'), 'utf8');
         assert.equal(copied, published);
+        // 一键按钮是日常首选：蓝色主按钮，旁边不再有"不确定该点哪个"之类的前缀。
+        var oneClickText = await section.locator('.prompt-caps-oneclick').textContent();
+        assert.doesNotMatch(oneClickText, /不确定/);
+        var oneClickBackground = await section.locator('.prompt-caps-oneclick-button').evaluate(function (node) { return getComputedStyle(node).backgroundColor; });
+        assert.notEqual(oneClickBackground, await section.locator('.prompt-caps-access [data-host="codex"] .primary-command').evaluate(function (node) { return getComputedStyle(node).backgroundColor; }));
         // 一键接入 / 升级：复制的是主目录发布的全宿主提示词。
         await section.locator('.prompt-caps-oneclick [data-prompt-operation="all"]').click();
         await section.locator('.prompt-caps-feedback').getByText(/已复制一键接入 \/ 升级提示词/).waitFor();

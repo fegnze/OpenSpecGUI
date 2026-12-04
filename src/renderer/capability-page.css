@@ -209,6 +209,8 @@
 .cap-legacy-badge { margin-left:6px; color:var(--muted); font-size:var(--text-sm); border:1px solid var(--line); border-radius:999px; padding:0 6px; white-space:nowrap; }
 .prompt-caps-kinds { display:inline-flex; margin:2px 0 10px; }
 
+.cap-page .prompt-caps-oneclick-button { min-height:36px; padding:6px 18px; font-size:var(--text-md, 14px); font-weight:600; color:light-dark(#fff, #0b1630); background:var(--blue); border-color:var(--blue); }
+.cap-page .prompt-caps-oneclick-button:hover { background:light-dark(#18448f, #b4cbff); border-color:light-dark(#18448f, #b4cbff); color:light-dark(#fff, #0b1630); }
 .prompt-caps-oneclick {
     display: flex;
     align-items: center;

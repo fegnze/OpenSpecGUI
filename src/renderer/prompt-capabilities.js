@@ -95,7 +95,7 @@ function hostName(host) {
             if (!data.access) { return; }
             // 一键接入 / 升级：交给任意一个 Agent，它自己检测本机宿主并逐个完成。
             var oneClick = element('div', null, 'prompt-caps-oneclick');
-            var oneButton = element('button', '复制一键接入 / 升级提示词', 'primary-command');
+            var oneButton = element('button', '复制一键接入 / 升级提示词', 'primary-command prompt-caps-oneclick-button');
             oneButton.type = 'button';
             oneButton.dataset.promptOperation = 'all';
             oneButton.addEventListener('click', async function () {
@@ -106,7 +106,7 @@ function hostName(host) {
                     say('无法复制提示词：' + (error && error.message || error), 'danger');
                 }
             });
-            oneClick.append(oneButton, element('span', '不确定该点哪个时用这个：自动识别 Codex、Claude Code、DeepSeek Harness 是否存在，已接入的升级，没接入的接入。', 'cap-detail'));
+            oneClick.append(oneButton, element('span', '自动识别 Codex、Claude Code、DeepSeek Harness 是否存在，已接入的升级，没接入的接入。', 'cap-detail'));
             accessSection.append(oneClick);
             var rows = element('div', null, 'prompt-caps-hosts');
             data.hosts.forEach(function (host) {
