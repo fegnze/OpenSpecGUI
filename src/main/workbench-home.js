@@ -29,7 +29,7 @@ function displayHomeFor(home) {
 function shown(displayHome, ...parts) { return [displayHome, ...parts].join('/'); }
 
 // 渲染方式变化时递增，使已发布的同版本目录按新写法重新生成。
-const RENDER_VERSION = 7;
+const RENDER_VERSION = 8;
 const APP_VERSION = require('../../package.json').version;
 
 // 摘要只反映能力内容和渲染方式；工作台版本不同但能力内容相同时，提示词仍可执行。
@@ -121,7 +121,7 @@ function syncPrompt({ displayHome, host, hostInfo, appVersion, embedded = false 
         '| 情况 | 动作 |',
         '|---|---|',
         '| 记录不存在，或 operation 为 remove | 接入（access） |',
-        '| 记录的 capabilityVersion 低于索引中的 version，或 result 为 not-achieved | 升级（upgrade） |',
+        '| 记录的 capabilityVersion 低于索引中的 version，或记录的 digest 与索引中的 digest 不同，或 result 为 not-achieved | 升级（upgrade） |',
         '| strength 为 resident，但 ' + hostInfo.contextFile + ' 中找不到 `<!-- agent-workbench:<能力 id>:begin v=<索引中的 version> -->` | 升级（upgrade） |',
         '| 其余情况 | 跳过 |',
         '',

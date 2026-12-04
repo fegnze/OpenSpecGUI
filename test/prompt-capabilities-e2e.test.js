@@ -50,7 +50,7 @@ test('「Agent 配置」展示本机接入和能力状态矩阵，按记录更�
         await fs.mkdir(path.dirname(codexContext), { recursive: true });
         await fs.writeFile(codexContext, '# 我的规则\n\n<!-- agent-workbench:workbench-access:begin v=1.2.0 -->\n入口\n<!-- agent-workbench:workbench-access:end -->\n');
         await fs.writeFile(path.join(home, 'records', 'codex', recordFileName('workbench-access', { type: 'generic' })), JSON.stringify({
-            schemaVersion: 1, capabilityId: 'workbench-access', capabilityVersion: '1.2.0', digest: 'x', host: 'codex',
+            schemaVersion: 1, capabilityId: 'workbench-access', capabilityVersion: '1.2.0', digest: JSON.parse(await fs.readFile(path.join(home, 'catalog', 'index.json'), 'utf8')).capabilities.find(function (item) { return item.id === 'workbench-access'; }).digest, host: 'codex',
             scope: { type: 'generic' }, operation: 'access', result: 'achieved',
             verification: [{ id: 'V1', target: 'T1', passed: true, evidence: '区块首行 v=1.2.0' }],
             placements: [{ type: 'context-block', path: '~/.codex/AGENTS.md', blockId: 'workbench-access' }],

@@ -216,6 +216,22 @@ function skillVersion() {
     return match ? match[1] : readJson(path.join(ASSETS, '..', 'capability.json')).params.skillVersion;
 }
 
+/** 修订目录中各文件的相对路径和摘要；DeepSeek Harness 的桥接器按此清单核验并运行安装内容。 */
+function manifestOf(directory) {
+    const files = [];
+    const visit = (dir, prefix) => {
+        for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+            const relative = prefix ? prefix + '/' + entry.name : entry.name;
+            if (entry.isDirectory()) { visit(path.join(dir, entry.name), relative); }
+            else if (entry.isFile() && relative !== 'snapshot.json') {
+                files.push({ path: relative, digest: sha(fs.readFileSync(path.join(dir, entry.name))) });
+            }
+        }
+    };
+    visit(directory, '');
+    return files.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+}
+
 function writeInstallation({ root, host, installData, config, version }) {
     const slot = path.join(installData, 'agent-installations', sha(root), host, ID);
     const kitDigest = sha(RUNTIME_FILES.map(name => fs.readFileSync(path.join(KIT, name))).join('\0') + fs.readFileSync(path.join(SKILL, 'SKILL.md')));
@@ -236,7 +252,7 @@ function writeInstallation({ root, host, installData, config, version }) {
     }
     fs.mkdirSync(config.stateDir, { recursive: true, mode: 0o700 });
     writePrivate(activeFile, JSON.stringify({ schema: 1, id: ID, kind: 'skill', name: '飞书缺陷 Agent', version, root, host,
-        revision, configRevision, directory, snapshotFile, node: process.execPath, installedBy: 'agent-workbench-setup' }, null, 2) + '\n');
+        revision, configRevision, directory, snapshotFile, files: manifestOf(directory), node: process.execPath, installedBy: 'agent-workbench-setup' }, null, 2) + '\n');
     return { directory, snapshotFile, revision };
 }
 
@@ -437,4 +453,4 @@ if (require.main === module) {
     });
 }
 
-module.exports = { main, normalizeRepository, tomlSection, actorMapping, installedDataPath, cleanupWorktree, removeLegacyClaudeProjectEntry };
+module.exports = { manifestOf, main, normalizeRepository, tomlSection, actorMapping, installedDataPath, cleanupWorktree, removeLegacyClaudeProjectEntry };

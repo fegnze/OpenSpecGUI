@@ -28,7 +28,7 @@
 | 情况 | 动作 |
 |---|---|
 | 记录不存在，或 operation 为 remove | 接入（access） |
-| 记录的 capabilityVersion 低于索引中的 version，或 result 为 not-achieved | 升级（upgrade） |
+| 记录的 capabilityVersion 低于索引中的 version，或记录的 digest 与索引中的 digest 不同，或 result 为 not-achieved | 升级（upgrade） |
 | strength 为 resident，但 ~/.dsh/AGENTS.md 中找不到 `<!-- agent-workbench:<能力 id>:begin v=<索引中的 version> -->` | 升级（upgrade） |
 | 其余情况 | 跳过 |
 

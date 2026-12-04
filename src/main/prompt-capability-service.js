@@ -152,7 +152,7 @@ class PromptCapabilityService {
                 homeDir: this.homeDir, hostInfo: hosts[host], declaration, params: { ...(declaration.params || {}), host: { id: host, ...hosts[host] } }, record, pathValue: this.pathValue, projectRoot: this.projectRoot(declaration)
             })));
         }
-        let result = computeStatus({ declaration, record, recordErrors: errors, probes });
+        let result = computeStatus({ declaration, record, recordErrors: errors, probes, currentDigest: item.digest });
         if (result.status === STATUS.notInstalled && await this.legacyBlockPresent(declaration, hosts[host])) {
             result = { status: STATUS.upgrade, reasons: ['检测到旧接入方式写入的区块，请用升级提示词迁移'] };
         } else if (!record && declaration.hosts[host].type === 'context-block' && await this.blockPresent(declaration, hosts[host])) {

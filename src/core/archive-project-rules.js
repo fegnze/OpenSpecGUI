@@ -11,9 +11,10 @@ var baseline = require('./openspec-baseline');
 var PACKAGE = '@fission-ai/openspec';
 var LANGUAGE_PATH = 'scripts/openspec/check_language.js';
 // 这些版本都支持 validateAll(root, officialList)，只在临时目录检查提供的工件。
-// 第二个版本在项目移除本地依赖后改用全局 OpenSpec CLI，语言规则不变。
+// 后两个版本是项目移除本地依赖后改用全局 OpenSpec CLI 的版本（第三个是 classic_vegas 上 159fd876012 的提交内容），语言规则不变。
 var LANGUAGE_HASHES = ['aa70e6af661185d2a06215385764e334ffa06f39cdaf67aafdca599efa8f6956',
-    '5f439cc7741084b7e1919b34470875c1b4bf4c23ae3ee2a5c5491280d021af93'];
+    '5f439cc7741084b7e1919b34470875c1b4bf4c23ae3ee2a5c5491280d021af93',
+    '78c0d3db33e8bf90fa455047e2ed3c20ff967390171557ab9d47dab715da6924'];
 
 async function readOptional(root, relative) {
     var target = await files.assertSafe(root, relative, true);

@@ -14,13 +14,24 @@ function addCommand(commands, value) {
     }
 }
 
+/** 项目的 package.json 是否声明了自己的 OpenSpec 依赖。 */
+function projectDeclaresOpenSpec(projectRoot) {
+    try {
+        var manifest = JSON.parse(fs.readFileSync(path.join(projectRoot, 'package.json'), 'utf8'));
+        return ['dependencies', 'devDependencies', 'optionalDependencies'].some(function (field) {
+            return manifest && manifest[field] && Object.prototype.hasOwnProperty.call(manifest[field], '@fission-ai/openspec');
+        });
+    } catch (error) { return false; }
+}
+
 function resolveCommands(projectRoot, options) {
     var settings = options || {};
     if (settings.fixedCommand) { return [settings.fixedCommand]; }
     var commands = [];
     var localCommand = path.join(projectRoot, 'node_modules', '.bin', process.platform === 'win32' ? 'openspec.cmd' : 'openspec');
 
-    if (fs.existsSync(localCommand)) {
+    // 只有项目声明了自己的依赖时才优先使用项目内的 CLI；迁移到团队基线后 node_modules 里残留的旧版本不再优先。
+    if (projectDeclaresOpenSpec(projectRoot) && fs.existsSync(localCommand)) {
         addCommand(commands, localCommand);
     }
     addCommand(commands, settings.command);

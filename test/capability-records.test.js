@@ -92,3 +92,12 @@ test('探测给出未达成状态时采用该状态，未给出时视为异常',
     assert.equal(mixed.status, STATUS.abnormal);
     assert.equal(STATUS_LABELS.achieved, '已接入');
 });
+
+test('记录摘要与当前摘要不同时为待升级，未提供当前摘要时不比较', () => {
+    const declaration = { id: 'x', version: '1.0.0', verification: [{ id: 'V1', target: 'T1' }] };
+    const record = { schemaVersion: 1, capabilityId: 'x', capabilityVersion: '1.0.0', digest: 'old', host: 'codex', scope: { type: 'generic' },
+        operation: 'access', result: 'achieved', verification: [{ id: 'V1', target: 'T1', passed: true, evidence: 'ok' }], placements: [], reportedAt: '2026-12-04T00:00:00Z' };
+    assert.equal(computeStatus({ declaration, record, currentDigest: 'new' }).status, STATUS.upgrade);
+    assert.equal(computeStatus({ declaration, record, currentDigest: 'old' }).status, STATUS.achieved);
+    assert.equal(computeStatus({ declaration, record }).status, STATUS.achieved);
+});

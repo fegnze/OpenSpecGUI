@@ -34,12 +34,17 @@ async function setup(t, { origin = WTC } = {}) {
     const root = path.join(homeDir, 'wtc');
     const service = new PromptCapabilityService({ catalogRoot, home, homeDir, pathValue: bin,
         getActive: () => ({ id: 'p', rootPath: root }), readOrigin: async () => state.origin, log: { error() {} } });
+    await service.publish();
+    pilotDigest = service.published.capabilities.find(item => item.declaration.id === pilot.id).digest;
     return { homeDir, home, service, state };
 }
 
+// 当前发布的试点能力摘要，由 setup 在发布后写入；记录需要带上它才会被判为已接入。
+let pilotDigest = 'x';
+
 function pilotRecord(overrides = {}) {
     return {
-        schemaVersion: 1, capabilityId: pilot.id, capabilityVersion: pilot.version, digest: 'x', host: 'codex',
+        schemaVersion: 1, capabilityId: pilot.id, capabilityVersion: pilot.version, digest: pilotDigest, host: 'codex',
         scope: { type: 'repository', repository: WTC, worktree: '/tmp/wtc' }, operation: 'upgrade', result: 'achieved',
         verification: ['T1', 'T2', 'T3', 'T4'].map((target, index) => ({ id: 'V' + (index + 1), target, passed: true, evidence: 'ok' })),
         placements: [{ type: 'context-block', path: '~/.codex/AGENTS.md', blockId: pilot.id }],
@@ -176,4 +181,17 @@ test('Agent 写入记录后通知已打开的工作台刷新', async t => {
     await writeRecord(home, 'codex', pilotRecord());
     await Promise.race([changed, new Promise((_, reject) => setTimeout(() => reject(new Error('没有收到记录变化通知')), 3000))]);
     assert.equal(calls, 1);
+});
+
+test('版本相同但记录摘要与当前能力内容不同时显示待升级', async t => {
+    const { homeDir, home, service } = await setup(t);
+    await writeContext(homeDir, '<!-- agent-workbench:openspec-driven-development:begin v=2.1.0 -->\n新\n<!-- agent-workbench:openspec-driven-development:end -->\n');
+    await fs.mkdir(path.join(homeDir, '.agents', 'skills', 'openspec'), { recursive: true });
+    await fs.writeFile(path.join(homeDir, '.agents', 'skills', 'openspec', 'SKILL.md'), 'x');
+    await writeRecord(home, 'codex', pilotRecord());
+    assert.equal((await pilotStatus(service)).status, 'achieved');
+    await writeRecord(home, 'codex', pilotRecord({ digest: 'older-digest' }));
+    const stale = await pilotStatus(service);
+    assert.equal(stale.status, 'upgrade-available');
+    assert.match(stale.reasons[0], /能力内容已更新/);
 });

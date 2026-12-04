@@ -94,8 +94,16 @@ test('Electron 使用自身 Node 运行时支持 Finder 环境中的项目本地
     var fixture = await createFixture({ noDelta: true });
     var launched;
     try {
+        // 项目声明并锁定了自己的 OpenSpec：项目内的 CLI 优先，由 Electron 自带 Node 运行。
+        var dependency = '@fission-ai/openspec';
+        var packageRoot = path.join(fixture.root, 'node_modules', dependency);
+        await fs.mkdir(path.join(packageRoot, 'bin'), { recursive: true });
+        await fs.copyFile(fixture.cli, path.join(packageRoot, 'bin/openspec.js'));
+        await fs.writeFile(path.join(packageRoot, 'package.json'), JSON.stringify({ name: dependency, version: '1.8.0' }));
         await fs.mkdir(path.join(fixture.root, 'node_modules/.bin'), { recursive: true });
-        await fs.symlink(fixture.cli, path.join(fixture.root, 'node_modules/.bin/openspec'));
+        await fs.symlink('../' + dependency + '/bin/openspec.js', path.join(fixture.root, 'node_modules/.bin/openspec'));
+        await fixture.write('package.json', JSON.stringify({ name: 'archive-fixture', devDependencies: { [dependency]: '1.8.0' } }));
+        await fixture.write('package-lock.json', JSON.stringify({ packages: { ['node_modules/' + dependency]: { version: '1.8.0' } } }));
         launched = await openFixture(fixture, {});
         var page = launched.page;
         await page.locator('[data-action="archive-change"]').click();

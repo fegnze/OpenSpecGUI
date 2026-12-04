@@ -1,0 +1,1 @@
+{"change":"fix-second-machine-acceptance-findings","workbenchVersion":"0.9.22","result":"本机重装 DSH 后经桥接器调用 doctor 返回 ready:true；全量 325 项中仅 Squirrel 更新测试在满载时失败；ghost-mac 已部署 0.9.22。未复现：Claude Code 的 CV 工具列表超时（服务端 tools/list 约 1.8 秒）。未做：ghost-mac 桌面会话中的飞书缺陷与归档预检复测，需该机 Agent 执行。"}

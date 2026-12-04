@@ -127,7 +127,7 @@ function compareVersions(left, right) {
  * 判定一项能力在一个宿主和作用范围上的状态。
  * probes 为只读探测结果 [{ id, ok, detail }]；recordErrors 为 validateRecord 的结果。
  */
-function computeStatus({ declaration, record, recordErrors = [], probes = [] }) {
+function computeStatus({ declaration, record, recordErrors = [], probes = [], currentDigest }) {
     if (!record || record.operation === 'remove') { return { status: STATUS.notInstalled, reasons: [] }; }
     if (recordErrors.length) { return { status: STATUS.abnormal, reasons: recordErrors }; }
     if (record.result === 'not-achieved') {
@@ -142,6 +142,10 @@ function computeStatus({ declaration, record, recordErrors = [], probes = [] }) 
     }
     if (compareVersions(record.capabilityVersion, declaration.version) < 0) {
         return { status: STATUS.upgrade, reasons: ['本机为 ' + record.capabilityVersion + '，当前版本 ' + declaration.version] };
+    }
+    // 版本相同但能力内容（提示词、随包文件）已更新：记录对应的是较早的内容，需要升级。
+    if (currentDigest && record.digest !== currentDigest) {
+        return { status: STATUS.upgrade, reasons: ['能力内容已更新（版本 ' + declaration.version + '），本机记录对应较早的内容，请用升级提示词重新对齐'] };
     }
     return { status: STATUS.achieved, reasons: [] };
 }

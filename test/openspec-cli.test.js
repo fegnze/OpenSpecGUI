@@ -33,8 +33,13 @@ test('受限 PATH 下发现 nvm CLI，使用同版本 Node，并保留项目与�
         var localBin = path.join(fixture.root, 'node_modules/.bin');
         await fs.mkdir(localBin, { recursive: true });
         await fs.symlink(fixture.cli, path.join(localBin, 'openspec'));
-        assert.equal(read().command, path.join(localBin, 'openspec'));
+        // node_modules 里有 CLI，但项目没有声明依赖（迁移到团队基线后的残留）：不优先使用。
+        assert.equal(read().command, path.join(bin, 'openspec'));
         var cli = require('../src/core/openspec-cli');
+        assert.equal(cli.resolveCommands(fixture.root, { command: fixture.cli })[0], fixture.cli);
+        // 项目声明了自己的依赖：优先使用项目内的 CLI。
+        await fs.writeFile(path.join(fixture.root, 'package.json'), JSON.stringify({ devDependencies: { '@fission-ai/openspec': '1.8.0' } }));
+        assert.equal(read().command, path.join(localBin, 'openspec'));
         var commands = cli.resolveCommands(fixture.root, { command: fixture.cli });
         assert.deepEqual(commands.slice(0, 2), [path.join(localBin, 'openspec'), fixture.cli]);
     } finally { await fixture.cleanup(); }

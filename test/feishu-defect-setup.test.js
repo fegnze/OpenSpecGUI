@@ -5,7 +5,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
-const { tomlSection, actorMapping, normalizeRepository, cleanupWorktree, removeLegacyClaudeProjectEntry } = require('../src/main/feishu-defect-setup.cjs');
+const { tomlSection, actorMapping, normalizeRepository, cleanupWorktree, removeLegacyClaudeProjectEntry, manifestOf } = require('../src/main/feishu-defect-setup.cjs');
+const { createHash } = require('node:crypto');
 const { execFileSync } = require('node:child_process');
 const { publishWorkbenchHome } = require('../src/main/workbench-home');
 
@@ -126,4 +127,16 @@ test('条目本身是指向本宿主副本的链接时只删除链接', async t 
     assert.ok(codex.removed.includes('.agents/skills/feishu-defect-agent'));
     await assert.rejects(fs.lstat(path.join(root, '.agents/skills/feishu-defect-agent')));
     await fs.access(path.join(root, '.claude/skills/feishu-defect-agent/SKILL.md'));
+});
+test('安装清单列出修订目录中除 snapshot.json 外的全部文件及摘要，供 DeepSeek Harness 桥接器核验', async t => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'workbench-manifest-'));
+    t.after(() => fs.rm(dir, { recursive: true, force: true }));
+    await fs.mkdir(path.join(dir, 'skill', 'scripts'), { recursive: true });
+    await fs.writeFile(path.join(dir, 'installed-capability-runtime.cjs'), 'runtime');
+    await fs.writeFile(path.join(dir, 'skill', 'SKILL.md'), 'skill');
+    await fs.writeFile(path.join(dir, 'skill', 'scripts', 'defects.mjs'), 'defects');
+    await fs.writeFile(path.join(dir, 'snapshot.json'), '{}');
+    const files = manifestOf(dir);
+    assert.deepEqual(files.map(file => file.path), ['installed-capability-runtime.cjs', 'skill/SKILL.md', 'skill/scripts/defects.mjs']);
+    assert.equal(files[1].digest, createHash('sha256').update('skill').digest('hex'));
 });
