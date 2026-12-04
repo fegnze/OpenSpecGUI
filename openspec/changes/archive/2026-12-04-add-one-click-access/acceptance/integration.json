@@ -1,0 +1,1 @@
+{"change":"add-one-click-access","workbenchVersion":"0.9.23","result":"用真实提示词交给 Claude Code 只读实测：核对工作台版本通过，三个宿主均判定存在并写明依据，动作判断三者都读 upgrade.md；全量 327 项中仅 Squirrel 更新测试在满载时失败，单独运行通过；ghost-mac 已部署 0.9.23 并发布 all.md","notDone":"未让 Agent 实际执行第 3 步（会真实升级全部能力）；ghost-mac 上的真实执行需要桌面会话"}

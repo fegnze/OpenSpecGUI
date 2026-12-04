@@ -93,6 +93,21 @@ function hostName(host) {
             accessSection.replaceChildren(element('h2', '本机接入'),
                 element('p', '每个宿主接入一次：把提示词交给该宿主的 Agent，它会在全局上下文文档写入工作台入口，并公开能力索引。接入和升级都会顺带同步当前项目的全部适用能力；之后到其他项目，复制升级提示词，或对 Agent 说「同步工作台能力」即可。', 'cap-detail'));
             if (!data.access) { return; }
+            // 一键接入 / 升级：交给任意一个 Agent，它自己检测本机宿主并逐个完成。
+            var oneClick = element('div', null, 'prompt-caps-oneclick');
+            var oneButton = element('button', '复制一键接入 / 升级提示词', 'primary-command');
+            oneButton.type = 'button';
+            oneButton.dataset.promptOperation = 'all';
+            oneButton.addEventListener('click', async function () {
+                try {
+                    await api.copyAll();
+                    say('已复制一键接入 / 升级提示词：交给任意一个 Agent，它会检测本机已有的宿主，逐个完成入口和当前项目全部适用能力的接入或升级。', 'success');
+                } catch (error) {
+                    say('无法复制提示词：' + (error && error.message || error), 'danger');
+                }
+            });
+            oneClick.append(oneButton, element('span', '不确定该点哪个时用这个：自动识别 Codex、Claude Code、DeepSeek Harness 是否存在，已接入的升级，没接入的接入。', 'cap-detail'));
+            accessSection.append(oneClick);
             var rows = element('div', null, 'prompt-caps-hosts');
             data.hosts.forEach(function (host) {
                 var state = data.access.hosts[host.id];

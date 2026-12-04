@@ -208,3 +208,11 @@
 .prompt-caps-targets ul { margin:4px 0 0; padding-left:16px; color:var(--muted); font-size:var(--text-sm); }
 .cap-legacy-badge { margin-left:6px; color:var(--muted); font-size:var(--text-sm); border:1px solid var(--line); border-radius:999px; padding:0 6px; white-space:nowrap; }
 .prompt-caps-kinds { display:inline-flex; margin:2px 0 10px; }
+
+.prompt-caps-oneclick {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin: 12px 0;
+}

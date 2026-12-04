@@ -11,7 +11,16 @@
         ],
         "configDir": "~/.codex",
         "skillsDir": "~/.agents/skills",
-        "mcpConfig": "~/.codex/config.toml"
+        "mcpConfig": "~/.codex/config.toml",
+        "detect": {
+            "paths": [
+                "~/.codex",
+                "/Applications/ChatGPT.app"
+            ],
+            "commands": [
+                "codex"
+            ]
+        }
     },
     "claude": {
         "name": "Claude Code",
@@ -25,7 +34,15 @@
         ],
         "configDir": "~/.claude",
         "skillsDir": "~/.claude/skills",
-        "mcpConfig": "~/.claude.json"
+        "mcpConfig": "~/.claude.json",
+        "detect": {
+            "paths": [
+                "~/.claude"
+            ],
+            "commands": [
+                "claude"
+            ]
+        }
     },
     "dsh": {
         "name": "DeepSeek Harness",
@@ -33,6 +50,13 @@
         "hooks": [],
         "configDir": "~/.dsh",
         "skillsDir": "~/.agents/skills",
-        "mcpConfig": "~/.dsh/profiles/desktop/cordis.patch.yml"
+        "mcpConfig": "~/.dsh/profiles/desktop/cordis.patch.yml",
+        "detect": {
+            "paths": [
+                "~/.dsh",
+                "/Applications/DeepSeek Harness.app"
+            ],
+            "commands": []
+        }
     }
 }

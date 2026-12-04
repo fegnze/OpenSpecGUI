@@ -195,3 +195,10 @@ test('版本相同但记录摘要与当前能力内容不同时显示待升级',
     assert.equal(stale.status, 'upgrade-available');
     assert.match(stale.reasons[0], /能力内容已更新/);
 });
+
+test('一键接入 / 升级提示词来自已发布的主目录', async t => {
+    const { home, service } = await setup(t);
+    const { text } = await service.promptAll();
+    assert.equal(text, await fs.readFile(path.join(home, 'catalog', 'sync', 'all.md'), 'utf8'));
+    assert.match(text, /# 一键接入 \/ 升级 Agent Workbench/);
+});

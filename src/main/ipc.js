@@ -237,6 +237,13 @@ function registerIpc(options) {
                 operation: requireString(value.operation, '提示词类型', 16, /^(access|upgrade|remove)$/)
             });
         });
+        ipcMain.handle('prompt-capabilities:copy-all', async function (event, request) {
+            assertTrustedRenderer(event);
+            requestObject(request, [], '一键接入请求');
+            var all = await promptCapabilities.promptAll();
+            options.clipboard.writeText(all.text);
+            return { ok: true, length: all.text.length };
+        });
         ipcMain.handle('prompt-capabilities:copy', async function (event, request) {
             assertTrustedRenderer(event);
             var value = requestObject(request, ['id', 'host', 'operation'], '提示词请求');

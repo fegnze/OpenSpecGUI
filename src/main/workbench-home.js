@@ -5,6 +5,7 @@
  * 只有 records/ 由 Agent 写，其余内容只由工作台写；每个版本目录以临时目录加原子改名写入。
  */
 
+const { allHostsPrompt } = require('./all-hosts-prompt');
 const crypto = require('node:crypto');
 const fs = require('node:fs/promises');
 const os = require('node:os');
@@ -29,7 +30,7 @@ function displayHomeFor(home) {
 function shown(displayHome, ...parts) { return [displayHome, ...parts].join('/'); }
 
 // 渲染方式变化时递增，使已发布的同版本目录按新写法重新生成。
-const RENDER_VERSION = 8;
+const RENDER_VERSION = 9;
 const APP_VERSION = require('../../package.json').version;
 
 // 摘要只反映能力内容和渲染方式；工作台版本不同但能力内容相同时，提示词仍可执行。
@@ -305,6 +306,13 @@ async function publishWorkbenchHome({ catalogRoot, home = defaultHome(), display
     for (const [host, hostInfo] of Object.entries(hosts)) {
         const file = path.join(home, 'catalog', 'sync', host + '.md');
         const next = syncPrompt({ displayHome, host, hostInfo, appVersion });
+        let current = null;
+        try { current = await fs.readFile(file, 'utf8'); } catch { current = null; }
+        if (current !== next) { await writeAtomic(file, next); }
+    }
+    {
+        const file = path.join(home, 'catalog', 'sync', 'all.md');
+        const next = allHostsPrompt({ hosts, appVersion, shown: (...parts) => shown(displayHome, ...parts) });
         let current = null;
         try { current = await fs.readFile(file, 'utf8'); } catch { current = null; }
         if (current !== next) { await writeAtomic(file, next); }

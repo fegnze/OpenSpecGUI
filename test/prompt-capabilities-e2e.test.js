@@ -71,6 +71,12 @@ test('「Agent 配置」展示本机接入和能力状态矩阵，按记录更�
         var copied = await app.evaluate(function (api) { return api.clipboard.readText(); });
         var published = await fs.readFile(path.join(home, 'catalog', pilotId, pilot.version, 'prompts', 'dsh', 'access.md'), 'utf8');
         assert.equal(copied, published);
+        // 一键接入 / 升级：复制的是主目录发布的全宿主提示词。
+        await section.locator('.prompt-caps-oneclick [data-prompt-operation="all"]').click();
+        await section.locator('.prompt-caps-feedback').getByText(/已复制一键接入 \/ 升级提示词/).waitFor();
+        var allText = await app.evaluate(function (api) { return api.clipboard.readText(); });
+        assert.equal(allText, await fs.readFile(path.join(home, 'catalog', 'sync', 'all.md'), 'utf8'));
+        assert.match(allText, /一键接入 \/ 升级 Agent Workbench/);
         // 本机接入：接入与升级共用同一按钮位，提示词都包含同步当前项目的能力。
         var codexCard = section.locator('.prompt-caps-access [data-host="codex"]');
         var claudeCard = section.locator('.prompt-caps-access [data-host="claude"]');
@@ -84,7 +90,9 @@ test('「Agent 配置」展示本机接入和能力状态矩阵，按记录更�
         assert.match(upgradeText, /# 同步当前项目的能力/);
         assert.equal(upgradeText, await fs.readFile(path.join(home, 'catalog', 'workbench-access', '1.2.0', 'prompts', 'codex', 'upgrade.md'), 'utf8'));
         var labels = await section.getByRole('button').allTextContents();
-        assert.ok(!labels.some(function (label) { return /一键|检查|安装|迁移/.test(label); }), labels.join(','));
+        // 只有一键接入 / 升级一个批量入口；不出现检查、安装、迁移类按钮。
+        assert.deepEqual(labels.filter(function (label) { return /一键/.test(label); }), ['复制一键接入 / 升级提示词']);
+        assert.ok(!labels.some(function (label) { return /检查|安装|迁移/.test(label); }), labels.join(','));
         await page.screenshot({ path: path.join(ui.repositoryRoot, 'artifacts', 'agent-config-prompt-capabilities.png'), fullPage: true }).catch(function () {});
     } finally {
         if (launched) { await launched.electronApp.close(); }

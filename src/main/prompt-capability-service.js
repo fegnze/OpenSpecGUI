@@ -11,7 +11,7 @@ const path = require('node:path');
 const { execFile } = require('node:child_process');
 const { normalizeRepository, OPERATIONS } = require('../core/capability-declaration');
 const { validateRecord, computeStatus, recordFileName, STATUS, STATUS_LABELS, ACCESS_ID } = require('../core/capability-records');
-const { publishWorkbenchHome, readPublishedPrompt, defaultHome } = require('./workbench-home');
+const { publishWorkbenchHome, readPublishedPrompt, readSyncPrompt, defaultHome } = require('./workbench-home');
 const { runProbe, resolveProbePath } = require('./capability-probes');
 
 const ID = /^[a-z][a-z0-9-]{1,63}$/;
@@ -216,6 +216,12 @@ class PromptCapabilityService {
     }
 
     /** 已发布的提示词文本。 */
+    /** 一键接入 / 升级：检测本机全部宿主并逐个处理的提示词。 */
+    async promptAll() {
+        await this.ready();
+        return { text: await readSyncPrompt({ home: this.home, host: 'all' }) };
+    }
+
     async prompt(request) {
         await this.ready();
         const value = request || {};

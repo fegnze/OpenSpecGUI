@@ -89,6 +89,7 @@ test('同步提示词与快照一致，索引给出记录文件名', async t => 
         assert.ok(text.includes(info.contextFile));
         assert.ok(text.includes('~/.agent-workbench/records/' + host));
     }
+    await compare(path.join('_sync', 'all.md'), normalize(await fs.readFile(path.join(home, 'catalog', 'sync', 'all.md'), 'utf8'), home));
     const index = JSON.parse(await fs.readFile(path.join(home, 'catalog', 'index.json'), 'utf8'));
     const access = index.capabilities.find(item => item.id === 'workbench-access');
     assert.deepEqual(access.recordFiles, { '*': '_access.json' });

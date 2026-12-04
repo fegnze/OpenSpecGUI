@@ -181,3 +181,23 @@ test('宿主资料给出用户级 Skills 目录', () => {
     assert.equal(hosts.claude.skillsDir, '~/.claude/skills');
     assert.equal(hosts.dsh.skillsDir, '~/.agents/skills');
 });
+
+test('发布一键接入 / 升级提示词：列出全部宿主的检测方式，逐个处理并复用各宿主的入口提示词', async t => {
+    const { catalogRoot, home } = await fixture(t);
+    await publishWorkbenchHome({ catalogRoot, home, appVersion: '9.9.9' });
+    const text = await fs.readFile(path.join(home, 'catalog', 'sync', 'all.md'), 'utf8');
+    for (const [id, info] of Object.entries(hosts)) {
+        assert.ok(text.includes('| ' + id + ' | ' + info.name + ' |'), id + ' 应在检测表中');
+        assert.ok(text.includes(info.contextFile), id + ' 的入口文档');
+    }
+    assert.match(text, /命令 `codex` 可运行/);
+    assert.match(text, /命令 `claude` 可运行/);
+    assert.match(text, /workbenchVersion 不是 9\.9\.9 时停止/);
+    assert.match(text, /一次只处理一个宿主/);
+    assert.match(text, /<宿主 id>\/upgrade\.md/);
+    assert.match(text, /<宿主 id>\/access\.md/);
+    assert.match(text, /不要启动其他宿主的 Agent，也不要使用跳过权限确认的参数/);
+    assert.match(text, /不存在的宿主跳过/);
+    assert.doesNotMatch(text, /git\s+rebase/i);
+    assert.ok(!text.includes(os.homedir()), '提示词不得包含用户主目录的绝对路径');
+});

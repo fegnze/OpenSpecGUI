@@ -13,6 +13,7 @@ contextBridge.exposeInMainWorld('openSpecGUI', Object.freeze({
         detail: function (id) { return invoke('prompt-capabilities:detail', { id: id }); },
         prompt: function (request) { return invoke('prompt-capabilities:prompt', request); },
         copy: function (request) { return invoke('prompt-capabilities:copy', request); },
+        copyAll: function () { return invoke('prompt-capabilities:copy-all', {}); },
         onChanged: function (callback) {
             var listener = function () { callback(); };
             ipcRenderer.on('prompt-capabilities:changed', listener);
