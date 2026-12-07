@@ -121,10 +121,13 @@ npm run make
 | `OPENSPEC_GUI_SIGN_IDENTITY` | 完整的 Developer ID Application 签名身份名称（含团队 ID） |
 | `OPENSPEC_GUI_NOTARY_PROFILE` | 本机 notarytool 钥匙串配置名 |
 | `OPENSPEC_GUI_RELEASE_NOTES` | 成员检查新版时看到的更新说明 |
-| `OPENSPEC_GUI_RELEASE_WEBROOT` | 发布时对应 HTTPS 基址的静态站点目录，本机或挂载的 POSIX 文件系统，支持硬链接和原子重命名 |
+| `OPENSPEC_GUI_RELEASE_SSH` | 发布到打包机：`<ssh 别名>:<相对主目录的发布目录>`，如 `build-machine-1:localResources/agent-workbench`。发布目录需被 `OPENSPEC_GUI_UPDATE_URL` 对应的站点提供 |
+| `OPENSPEC_GUI_RELEASE_WEBROOT` | 不用 SSH 时的替代：发布时对应 HTTPS 基址的静态站点目录，本机或挂载的 POSIX 文件系统，支持硬链接和原子重命名 |
 
 1. 在仓库内更新目录与应用版本，用 `npm run release:mac` 生成两个架构的候选包。脚本解开实际 ZIP，核对包内生产文件、版本、架构、更新源、签名团队与公证票据，并将结果写入 `out/release/<版本>/darwin/<架构>/`。
 2. 在相同源码和发行配置下运行 `npm run release:publish`。脚本先放置两个带版本号的 ZIP，经 HTTPS 回读并核对全部 SHA-256 后，逐架构原子替换 `RELEASES.json`。若两个架构的索引切换之间中断，两侧仍各自指向可用包。以同一组候选文件重试即可补齐。机器异常退出留下 `.openspec-gui-release-lock` 时，确认无发布任务后清理该临时目录再重试。
+
+通过 SSH 发布到打包机时，ZIP 先以临时名上传并在远端核对 SHA-256 后改名，`RELEASES.json` 最后原子替换，同一时间只允许一个发布（远端 `<发布目录>/.release-lock`，中断后确认无其他发布再删除）。团队的打包机把 `~/localResources/` 作为静态站点提供：`https://ali-slots-res.me2zengame.com:8445/<发布目录>`（内网转到打包机的 8445 端口，证书有效）作为 `OPENSPEC_GUI_UPDATE_URL`；`http://10.10.31.14:8446/<发布目录>` 是同一目录的内网 HTTP 地址，只用于手动下载，应用内更新只接受 HTTPS。
 3. 静态站点应让 `RELEASES.json` 每次重新验证缓存，带版本的 ZIP 可长期缓存。使用对象存储时也可以从候选目录先上传两个版本包，经线上核对摘要后再替换两个索引。
 
 ## 项目数据

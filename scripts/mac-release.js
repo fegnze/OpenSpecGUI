@@ -97,23 +97,129 @@ async function exposeZip(source, destination, expected) {
     }
 }
 
-async function distribute({ root, sourceZip, version, config, verify = verifyZip, checkDownload }) {
-    await fsp.mkdir(root, { recursive: true });
+/** 本地（或已挂载）静态目录：暂存区在发布目录内，保证硬链接和改名都在同一文件系统。 */
+function localStore(root) {
     const lock = path.join(root, '.openspec-gui-release-lock');
-    await fsp.mkdir(lock, { mode: 0o700 });
+    return {
+        async begin() {
+            await fsp.mkdir(root, { recursive: true });
+            await fsp.mkdir(lock, { mode: 0o700 });
+            return { staging: lock, finish: () => fsp.rm(lock, { recursive: true, force: true }) };
+        },
+        readIndex: arch => readIndex(path.join(root, 'darwin', arch, 'RELEASES.json')),
+        async placeZip(arch, filename, copy, sha256) {
+            const dir = path.join(root, 'darwin', arch);
+            await fsp.mkdir(dir, { recursive: true });
+            await exposeZip(copy, path.join(dir, filename), sha256);
+        },
+        async commitIndex(arch, staged) {
+            const dir = path.join(root, 'darwin', arch);
+            await fsp.mkdir(dir, { recursive: true });
+            await fsp.rename(staged, path.join(dir, 'RELEASES.json'));
+        }
+    };
+}
+
+const REMOTE_HOST = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
+const REMOTE_PATH = /^[A-Za-z0-9._][A-Za-z0-9._/-]{0,200}$/;
+
+/** OPENSPEC_GUI_RELEASE_SSH=<ssh 别名>:<相对主目录的发布目录>，如 build-machine-1:localResources/agent-workbench。 */
+function parseRemote(value) {
+    const match = /^([^:]+):(.+)$/.exec((value || '').trim());
+    if (!match || !REMOTE_HOST.test(match[1]) || !REMOTE_PATH.test(match[2]) || match[2].split('/').includes('..') || match[2].startsWith('/')) {
+        throw new Error('OPENSPEC_GUI_RELEASE_SSH 须为 <ssh 别名>:<相对主目录的发布目录>，目录只含字母、数字、点、横线、下划线和斜杠。');
+    }
+    return { host: match[1], dir: match[2].replace(/\/+$/, '') };
+}
+
+function sshExec(host, args, { input } = {}) {
+    return new Promise((resolve, reject) => {
+        const child = require('node:child_process').spawn('/usr/bin/ssh', ['-T', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10',
+            '-o', 'ClearAllForwardings=yes', host, 'sh', '-s', '--', ...args], { stdio: ['pipe', 'pipe', 'pipe'] });
+        let stdout = '';
+        let stderr = '';
+        child.stdout.on('data', part => { stdout += part; });
+        child.stderr.on('data', part => { stderr += part; });
+        child.on('error', reject);
+        child.on('close', code => resolve({ code, stdout, stderr }));
+        child.stdin.end(input || '');
+    });
+}
+
+function scpUpload(host, local, remote) {
+    return new Promise((resolve, reject) => {
+        const child = require('node:child_process').spawn('/usr/bin/scp', ['-q', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', local, host + ':' + remote], { stdio: ['ignore', 'ignore', 'pipe'] });
+        let stderr = '';
+        child.stderr.on('data', part => { stderr += part; });
+        child.on('error', reject);
+        child.on('close', code => code === 0 ? resolve() : reject(new Error('上传失败：' + (stderr.trim() || 'scp 退出码 ' + code))));
+    });
+}
+
+/**
+ * 通过 SSH 发布到打包机的静态目录。ZIP 先传到临时名再改名，索引最后原子替换；
+ * 同时只允许一个发布（远端 mkdir 加锁）。exec 与 upload 可注入，便于测试。
+ */
+function sshStore({ host, dir, exec = sshExec, upload = scpUpload }) {
+    const arches = architectures.join(' ');
+    const run = async (script, args, accept = [0]) => {
+        const result = await exec(host, args, { input: script });
+        if (!accept.includes(result.code)) {
+            throw new Error('打包机操作失败（' + host + '）：' + (result.stderr.trim() || result.stdout.trim() || '退出码 ' + result.code));
+        }
+        return result;
+    };
+    return {
+        async begin() {
+            const lock = await run('d="$1"; for a in ' + arches + '; do mkdir -p "$d/darwin/$a"; done; if mkdir "$d/.release-lock" 2>/dev/null; then exit 0; fi; echo "$d/.release-lock" >&2; exit 3',
+                [dir], [0, 3]);
+            if (lock.code === 3) { throw new Error('打包机上已有发布在进行，或上次发布被中断；确认没有其他发布后删除 ' + host + ':' + dir + '/.release-lock 再重试。'); }
+            const staging = await fsp.mkdtemp(path.join(os.tmpdir(), 'workbench-release-'));
+            return { staging, finish: async () => {
+                await fsp.rm(staging, { recursive: true, force: true });
+                await run('rmdir "$1/.release-lock"', [dir]);
+            } };
+        },
+        async readIndex(arch) {
+            const result = await run('f="$1/darwin/$2/RELEASES.json"; [ -f "$f" ] || exit 4; cat "$f"', [dir, arch], [0, 4]);
+            return result.code === 4 ? null : JSON.parse(result.stdout);
+        },
+        async placeZip(arch, filename, copy, sha256) {
+            const target = dir + '/darwin/' + arch;
+            const present = await run('f="$1/$2"; if [ -f "$f" ]; then shasum -a 256 "$f" | cut -d" " -f1; else echo NONE; fi', [target, filename]);
+            const existing = present.stdout.trim();
+            if (existing === sha256) { return; }
+            if (existing !== 'NONE') { throw new Error('同版本的发行包已存在且内容不同，请递增版本号。'); }
+            const part = '.' + filename + '.part';
+            await upload(host, copy, target + '/' + part);
+            const check = await run('f="$1/$2"; shasum -a 256 "$f" | cut -d" " -f1', [target, part]);
+            if (check.stdout.trim() !== sha256) {
+                await run('rm -f "$1/$2"', [target, part]);
+                throw new Error('上传后的发行包摘要与本地不一致，已删除临时文件。');
+            }
+            await run('mv "$1/$2" "$1/$3"', [target, part, filename]);
+        },
+        async commitIndex(arch, staged) {
+            const target = dir + '/darwin/' + arch;
+            await upload(host, staged, target + '/.RELEASES.json.part');
+            await run('mv -f "$1/.RELEASES.json.part" "$1/RELEASES.json"', [target]);
+        }
+    };
+}
+
+async function distribute({ root, store = localStore(root), sourceZip, version, config, verify = verifyZip, checkDownload }) {
+    const { staging, finish } = await store.begin();
     try {
         const pending = [];
         let mappingDigest;
         for (const arch of architectures) {
-            const dir = path.join(root, 'darwin', arch);
-            const index = path.join(dir, 'RELEASES.json');
-            const previous = await readIndex(index);
+            const previous = await store.readIndex(arch);
             const feed = feedLocation(config.base, arch);
             if (previous && selectRelease(previous, version, arch, feed)) {
                 throw new Error('更新索引已有更高版本。');
             }
             const filename = releaseFilename(version, arch);
-            const copy = path.join(lock, filename);
+            const copy = path.join(staging, filename);
             await fsp.copyFile(sourceZip(arch), copy);
             const currentMappingDigest = await verify(copy, arch, config);
             if (arch === architectures[0]) { mappingDigest = currentMappingDigest; }
@@ -129,22 +235,21 @@ async function distribute({ root, sourceZip, version, config, verify = verifyZip
             }
             const next = { currentRelease: version, releases: [{ version, updateTo }] };
             selectRelease(next, version, arch, feed);
-            const stagedIndex = path.join(lock, arch + '.json');
+            const stagedIndex = path.join(staging, arch + '.json');
             await fsp.writeFile(stagedIndex, JSON.stringify(next, null, 2) + '\n');
-            await fsp.mkdir(dir, { recursive: true });
-            pending.push({ copy, file: path.join(dir, filename), index, stagedIndex, sha256, url, existing });
+            pending.push({ arch, copy, filename, stagedIndex, sha256, url, existing });
         }
         for (const item of pending) {
-            await exposeZip(item.copy, item.file, item.sha256);
+            await store.placeZip(item.arch, item.filename, item.copy, item.sha256);
             if (checkDownload && await checkDownload(item.url) !== item.sha256) {
                 throw new Error('线上 ZIP 的 SHA-256 与发行包不匹配。');
             }
         }
         for (const item of pending) {
-            if (!item.existing) await fsp.rename(item.stagedIndex, item.index);
+            if (!item.existing) await store.commitIndex(item.arch, item.stagedIndex);
         }
     } finally {
-        await fsp.rm(lock, { recursive: true, force: true });
+        await finish();
     }
 }
 
@@ -163,12 +268,18 @@ async function run(mode) {
             pkg.productName + '-darwin-' + arch + '-' + version + '.zip') });
         console.log('发行候选已验证 ' + stage);
     } else {
-        const webroot = process.env.OPENSPEC_GUI_RELEASE_WEBROOT;
-        if (!webroot || !path.isAbsolute(webroot) || !(await fsp.stat(webroot)).isDirectory()) {
-            throw new Error('OPENSPEC_GUI_RELEASE_WEBROOT 须指向已挂载的静态站点目录。');
+        const sourceZip = arch => path.join(stage, 'darwin', arch, releaseFilename(version, arch));
+        if (process.env.OPENSPEC_GUI_RELEASE_SSH) {
+            // 发布到打包机：ZIP 和索引通过 SSH 上传，线上地址仍用 OPENSPEC_GUI_UPDATE_URL 校验。
+            const remote = parseRemote(process.env.OPENSPEC_GUI_RELEASE_SSH);
+            await distribute({ store: sshStore(remote), version, config, checkDownload: remoteDigest, sourceZip });
+        } else {
+            const webroot = process.env.OPENSPEC_GUI_RELEASE_WEBROOT;
+            if (!webroot || !path.isAbsolute(webroot) || !(await fsp.stat(webroot)).isDirectory()) {
+                throw new Error('发布需要 OPENSPEC_GUI_RELEASE_SSH（如 build-machine-1:localResources/agent-workbench），或指向已挂载静态站点目录的 OPENSPEC_GUI_RELEASE_WEBROOT。');
+            }
+            await distribute({ root: webroot, version, config, checkDownload: remoteDigest, sourceZip });
         }
-        await distribute({ root: webroot, version, config, checkDownload: remoteDigest,
-            sourceZip: arch => path.join(stage, 'darwin', arch, releaseFilename(version, arch)) });
         console.log('两个架构均已发布 ' + version);
     }
 }
@@ -177,4 +288,4 @@ if (require.main === module) run(process.argv[2]).catch(error => {
     console.error(error.message);
     process.exitCode = 1;
 });
-module.exports = { releaseSettings, distribute, digest };
+module.exports = { releaseSettings, distribute, digest, localStore, sshStore, parseRemote };

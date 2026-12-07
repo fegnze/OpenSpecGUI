@@ -1,0 +1,1 @@
+{"change":"add-ssh-release-publish","result":"真实打包机往返通过：SSH 上传两个架构 2MB 假包、HTTPS 与内网 HTTP 地址读取索引、zip 的 content-type 为 application/zip、线上摘要核对、重复发布幂等，临时目录已删除；发布耗时约 11 秒","notDone":"未发布真实应用包：打包机和本机都没有团队 Developer ID Application 证书（打包机只有 Apple Distribution 和 Apple Development），应用内更新需要稳定的代码签名要求；发布目录对网络无访问控制，应用包内含团队凭据，需先确认站点只对内网开放"}
