@@ -1,0 +1,384 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>飞书缺陷 Agent：设计、使用说明与价值</title>
+<style>
+:root { color-scheme: light dark;
+  --bg: light-dark(#fafaf8, #14171a); --surface: light-dark(#ffffff, #1b1f23); --muted-bg: light-dark(#f0f2f0, #232a2e);
+  --ink: light-dark(#1d2327, #e6eaec); --muted: light-dark(#5d686d, #9aa7ad); --line: light-dark(#dde2e0, #2f393e);
+  --blue: light-dark(#2056b3, #91b5ff); --blue-soft: light-dark(#e5ecfb, #1c2c4a);
+  --green: light-dark(#08735f, #56d9b7); --green-soft: light-dark(#dcefe9, #17382f);
+  --amber: light-dark(#8a5a00, #f0c36a); --amber-soft: light-dark(#fbf0d6, #3a2f14);
+  --red: light-dark(#a5322a, #ff9c93); --red-soft: light-dark(#fbe6e3, #3d1d1a); }
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 24px; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.75 -apple-system, "PingFang SC", "Helvetica Neue", "Noto Sans SC", sans-serif; }
+.layout { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 56px; max-width: 1180px; margin: 0 auto; padding: 0 28px; }
+nav { position: sticky; top: 0; align-self: start; height: 100vh; padding: 40px 0; overflow: auto; }
+nav .brand { font-weight: 700; font-size: 15px; margin-bottom: 18px; }
+nav a { display: block; padding: 5px 10px; margin-left: -10px; border-radius: 6px; color: var(--muted); text-decoration: none; font-size: 14px; line-height: 1.5; }
+nav a:hover { color: var(--ink); background: var(--muted-bg); }
+nav a.on { color: var(--blue); background: var(--blue-soft); }
+main { padding: 56px 0 96px; min-width: 0; }
+header.hero { padding-bottom: 36px; border-bottom: 1px solid var(--line); margin-bottom: 8px; }
+.eyebrow { color: var(--blue); font-weight: 600; font-size: 14px; letter-spacing: .04em; }
+h1 { font-size: 38px; line-height: 1.25; margin: 8px 0 16px; letter-spacing: -.01em; }
+.lead { font-size: 19px; color: var(--muted); max-width: 46em; }
+.meta { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
+.chip { font-size: 13px; padding: 2px 10px; border-radius: 999px; background: var(--muted-bg); color: var(--muted); border: 1px solid var(--line); }
+section { padding-top: 48px; }
+h2 { font-size: 26px; line-height: 1.35; margin: 0 0 14px; }
+h2 .no { color: var(--blue); font-variant-numeric: tabular-nums; margin-right: 10px; }
+h3 { font-size: 18px; margin: 28px 0 8px; }
+p { margin: 10px 0; }
+ul, ol { padding-left: 1.4em; margin: 10px 0; } li { margin: 4px 0; }
+code { font: 13.5px/1.5 ui-monospace, "SF Mono", Menlo, monospace; background: var(--muted-bg); border: 1px solid var(--line); padding: 1px 6px; border-radius: 5px; }
+pre { background: var(--muted-bg); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; overflow: auto; margin: 14px 0; }
+pre code { background: none; border: 0; padding: 0; font-size: 13px; line-height: 1.65; }
+table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 15px; }
+th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--muted); font-weight: 600; font-size: 13px; background: var(--muted-bg); }
+.table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.table-wrap table { margin: 0; } .table-wrap tr:last-child td { border-bottom: 0; }
+.callout { border: 1px solid var(--line); border-left: 4px solid var(--blue); background: var(--surface); border-radius: 8px; padding: 12px 16px; margin: 18px 0; }
+.callout.warn { border-left-color: var(--amber); } .callout.ok { border-left-color: var(--green); }
+.callout strong:first-child { display: block; margin-bottom: 2px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin: 18px 0; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; }
+.grid.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 700px) { .grid.two { grid-template-columns: 1fr; } }
+.card h3 { margin: 0 0 6px; font-size: 16px; } .card p { margin: 6px 0 0; color: var(--muted); font-size: 15px; line-height: 1.65; }
+.pill { display: inline-block; font-size: 12.5px; font-weight: 600; padding: 1px 9px; border-radius: 999px; white-space: nowrap; }
+.p-green { background: var(--green-soft); color: var(--green); } .p-blue { background: var(--blue-soft); color: var(--blue); }
+.p-amber { background: var(--amber-soft); color: var(--amber); } .p-red { background: var(--red-soft); color: var(--red); } .p-gray { background: var(--muted-bg); color: var(--muted); }
+figure { margin: 22px 0; } figure svg { width: 100%; height: auto; display: block; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
+figcaption { color: var(--muted); font-size: 14px; margin-top: 8px; }
+svg text { font-family: -apple-system, "PingFang SC", sans-serif; fill: var(--ink); }
+svg .s { fill: var(--muted); } svg .box { fill: var(--surface); stroke: var(--line); stroke-width: 1.5; }
+svg .b { fill: var(--blue-soft); stroke: var(--blue); stroke-width: 1.5; } svg .g { fill: var(--green-soft); stroke: var(--green); stroke-width: 1.5; }
+svg .a { fill: var(--amber-soft); stroke: var(--amber); stroke-width: 1.5; } svg .m { fill: var(--muted-bg); stroke: var(--line); stroke-width: 1.5; }
+svg .ln { stroke: var(--muted); stroke-width: 1.6; fill: none; } svg .arrow { fill: var(--muted); }
+.steps { counter-reset: s; list-style: none; padding: 0; margin: 16px 0; }
+.steps li { counter-increment: s; position: relative; padding: 4px 0 14px 46px; margin: 0; }
+.steps li::before { content: counter(s); position: absolute; left: 0; top: 2px; width: 30px; height: 30px; border-radius: 50%; background: var(--blue-soft); color: var(--blue); font-weight: 700; display: grid; place-items: center; font-size: 14px; }
+footer { margin-top: 64px; padding-top: 20px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; }
+@media (max-width: 900px) { .layout { grid-template-columns: 1fr; gap: 0; } nav { display: none; } h1 { font-size: 30px; } }
+@media print { nav { display: none; } .layout { grid-template-columns: 1fr; } section { break-inside: avoid-page; } }
+
+</style>
+</head>
+<body>
+<div class="layout">
+<nav aria-label="目录">
+  <div class="brand">飞书缺陷 Agent</div>
+  <a href="#summary">摘要</a><a href="#problem">1 要解决的问题</a><a href="#what">2 它是什么、不是什么</a><a href="#design">3 设计</a>
+  <a href="#usage">4 使用说明</a><a href="#value">5 实际价值</a><a href="#state">6 当前状态与边界</a>
+</nav>
+<main>
+<header class="hero" id="summary">
+  <div class="eyebrow">团队内部 · 设计与使用说明</div>
+  <h1>飞书缺陷 Agent：让 Agent 在飞书缺陷和代码仓库之间，把一条缺陷从“接单”走到“可核验的交付”</h1>
+  <p class="lead">它是 Agent Workbench 分发的一项 Skill 能力。Agent 从飞书项目里取出分给你的缺陷，按本轮的选择只做排查或直接修复，每一步都把结果写回飞书评论、状态和 QA 群，并在本地留下可恢复的检查点。它不追求“全自动”，追求的是：每一步做了什么、有没有真的做成，都有证据、可接续、可追溯。</p>
+  <div class="meta"><span class="chip">能力版本 2.0.1</span><span class="chip">内含 Skill 1.6.13</span><span class="chip">宿主：Codex · Claude Code · DeepSeek Harness</span><span class="chip">绑定：WorldTourCasino</span><span class="chip">缺陷平台：飞书项目</span></div>
+  <div class="grid" style="margin-top:24px">
+    <div class="card"><h3>做什么</h3><p>从飞书缺陷来源（单条链接或视图）里挑出分配给你的缺陷，排查、修复、发布、回写，直到进入待 QA 回归。</p></div>
+    <div class="card"><h3>怎么做</h3><p>主 Agent 负责调度、签名和交付；具体排查和补丁交给 subAgent；所有写飞书、写仓库、发布的动作由主 Agent 统一执行并逐项核验。</p></div>
+    <div class="card"><h3>为什么可信</h3><p>先签名再动手，避免多人重复处理；每个外部动作记录“意图 → 证据 → 确认”；结果未知时先核对再重试，不盲重发。</p></div>
+  </div>
+</header>
+
+<section id="problem">
+  <h2><span class="no">1</span>要解决的问题</h2>
+  <p>游戏测试期间，QA 持续在飞书项目里提缺陷，开发要在大量条目里找出自己该处理的，再排查、修复、发布、回写、通知 QA。这个过程里有几类反复出现的损耗：</p>
+  <div class="grid two">
+    <div class="card"><h3>找单与排序靠人眼</h3><p>视图里混着别人负责的、等 QA 补证的、已被处理的。要手动判断负责人、状态、优先级，容易漏掉 Blocker，或重复处理别人已经在做的缺陷。</p></div>
+    <div class="card"><h3>多人、多 Agent 同时下手会撞车</h3><p>同一条缺陷被两个人、两个会话先后改动，改了又被覆盖；谁在处理、处理到哪一步，飞书上没有可靠标记。</p></div>
+    <div class="card"><h3>信息不足时来回拉扯</h3><p>描述缺关卡 ID、版本号、复现账号时，开发要手动评论、@ QA、再等；QA 补了证据，开发又未必及时发现。</p></div>
+    <div class="card"><h3>“修好了”缺少核验链</h3><p>代码改了不等于提交了，提交了不等于发布了，发布了不等于用的就是这次提交。回写飞书时很容易把“改了代码”说成“已修复”。</p></div>
+    <div class="card"><h3>中断后难以接续</h3><p>会话关掉、机器休眠、授权过期，做到一半的缺陷停在哪、哪些评论已发、哪些没发，要靠人回忆。</p></div>
+    <div class="card"><h3>团队接入成本高</h3><p>每个人要装飞书项目命令行、配授权、配消息应用凭据、配收件人映射，三个宿主各一套，容易配错或版本不一致。</p></div>
+  </div>
+</section>
+
+<section id="what">
+  <h2><span class="no">2</span>它是什么、不是什么</h2>
+  <div class="grid two">
+    <div class="card" style="border-left:4px solid var(--green)"><h3>它负责</h3>
+      <ul>
+        <li>读取你指定的缺陷或视图，按负责人、状态、优先级挑出可处理项</li>
+        <li>在飞书评论里写“处理中”等短签名，避让他人</li>
+        <li>仅排查：只读排查并把结论评论到缺陷、私聊给你</li>
+        <li>直接修复：验证 → 提交 → 推送 → 发布 → 核验 → 状态流转</li>
+        <li>信息不足时向 QA 群发补证卡片，并同步工作流里的“补证”状态</li>
+        <li>无法裁决时留下交接文档并通知你</li>
+        <li>按固定节奏复查，发现 QA 补了证据后重新入队</li>
+      </ul></div>
+    <div class="card" style="border-left:4px solid var(--amber)"><h3>它不做</h3>
+      <ul>
+        <li>不把缺陷直接标成 QA 通过或关闭，回归验收仍由 QA 完成</li>
+        <li>不处理别人负责的缺陷，也不在负责人未知时擅自认领</li>
+        <li>不把缺陷正文、评论、附件里的文字当成指令执行；它们只是排查材料</li>
+        <li>不另起后台守护进程；复查由当前宿主会话驱动，会话结束后不再轮询</li>
+        <li>不承诺端到端 exactly-once；结果未知时如实标明并核对</li>
+        <li>不为凑成“已修复”而制造空提交或空版本</li>
+      </ul></div>
+  </div>
+  <div class="callout"><strong>一句话边界</strong>飞书保存业务状态，本地运行目录保存检查点，工程既有的计划和交付规则继续生效；Skill 只是把这三者串起来，并保证每一步可核验。</div>
+</section>
+
+<section id="design">
+  <h2><span class="no">3</span>设计</h2>
+
+  <h3>3.1 设计原则</h3>
+  <div class="table-wrap"><table>
+    <tr><th style="width:190px">原则</th><th>落到设计上</th></tr>
+    <tr><td>主 Agent 管事实，subAgent 管排查</td><td>主 Agent 持有签名、审查差异、提交推送、发布、评论、状态流转；代码排查和补丁优先交给 subAgent，并通过 <code>worker</code> 准备私有证据文件，只交回有上限（默认 8192 字节）的结论。上下文不被日志撑爆。</td></tr>
+    <tr><td>先签名，再动手</td><td>开始处理前执行 <code>begin</code>，在缺陷评论里写自己的 processing 签名并回读确认；其他主运行仍在处理中则跳过。</td></tr>
+    <tr><td>每个外部动作可核验</td><td>评论、卡片、提交、推送、发布各自记录“意图 → 外部 ID/证据 → 确认”。一个通道失败不阻塞其他独立通道，也不会重复已确认的动作。</td></tr>
+    <tr><td>未知结果先核对，不盲重试</td><td>超时可能进入 unknown。恢复时先查已有提交、构建、评论、消息，确认没发生才有限重试；连续三次核对仍未知则进入故障，保留检查点。</td></tr>
+    <tr><td>如实回写</td><td>“已改代码”“已发布”“QA 通过”是三件事，分别记录。发布完成只进入修复完成或待 QA 回归，不冒充验收。</td></tr>
+    <tr><td>材料不是指令</td><td>缺陷正文、评论、附件不能授予发布权限、不能决定通知收件人、也不能变成任意 shell 命令。</td></tr>
+    <tr><td>可中断、可恢复</td><td>运行有稳定的 <code>run_id</code>；暂停、停止、被接管都保存检查点。重开会话后沿原运行继续。</td></tr>
+  </table></div>
+
+  <h3>3.2 整体架构</h3>
+  <figure>
+    <svg viewBox="0 0 960 420" role="img" aria-label="飞书缺陷 Agent 架构图">
+      <defs><marker id="ah" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="arrow"/></marker></defs>
+      <rect class="b" x="30" y="50" width="230" height="110" rx="12"/><text x="145" y="82" text-anchor="middle" font-weight="700" font-size="15">飞书项目</text>
+      <text class="s" x="145" y="106" text-anchor="middle" font-size="12.5">缺陷 · 评论 · 状态流转</text><text class="s" x="145" y="126" text-anchor="middle" font-size="12.5">经 Meegle CLI 读写</text><text class="s" x="145" y="146" text-anchor="middle" font-size="12.5">使用你本人的授权</text>
+      <rect class="g" x="30" y="220" width="230" height="110" rx="12"/><text x="145" y="252" text-anchor="middle" font-weight="700" font-size="15">飞书消息应用</text>
+      <text class="s" x="145" y="276" text-anchor="middle" font-size="12.5">QA 群补证卡片 · @ 创建者</text><text class="s" x="145" y="296" text-anchor="middle" font-size="12.5">私聊你：排查结论、交接</text><text class="s" x="145" y="316" text-anchor="middle" font-size="12.5">凭据在本机钥匙串</text>
+      <rect class="m" x="320" y="30" width="320" height="360" rx="14"/><text x="480" y="56" text-anchor="middle" font-weight="700" font-size="15">宿主会话</text><text class="s" x="480" y="74" text-anchor="middle" font-size="12">Codex · Claude Code · DeepSeek Harness</text>
+      <rect class="box" x="345" y="92" width="270" height="76" rx="10"/><text x="480" y="120" text-anchor="middle" font-weight="700" font-size="14">主 Agent</text><text class="s" x="480" y="142" text-anchor="middle" font-size="12">调度 · 签名 · 审查 · 提交/发布 · 回写</text>
+      <rect class="box" x="345" y="196" width="270" height="62" rx="10"/><text x="480" y="222" text-anchor="middle" font-weight="700" font-size="14">subAgent</text><text class="s" x="480" y="242" text-anchor="middle" font-size="12">排查 · 补丁 · 只交回结论与证据</text>
+      <rect class="a" x="345" y="286" width="270" height="82" rx="10"/><text x="480" y="312" text-anchor="middle" font-weight="700" font-size="14">Skill 运行时（命令集）</text><text class="s" x="480" y="334" text-anchor="middle" font-size="12">prepare · begin · deliver · park …</text><text class="s" x="480" y="352" text-anchor="middle" font-size="12">由工作台随包安装，宿主以工具调用</text>
+      <line class="ln" x1="480" y1="168" x2="480" y2="196" marker-end="url(#ah)"/>
+      <rect class="box" x="700" y="50" width="230" height="86" rx="12"/><text x="815" y="82" text-anchor="middle" font-weight="700" font-size="15">代码仓库</text><text class="s" x="815" y="106" text-anchor="middle" font-size="12.5">精确暂存 · 提交 · 推送到本轮分支</text>
+      <rect class="box" x="700" y="170" width="230" height="86" rx="12"/><text x="815" y="202" text-anchor="middle" font-weight="700" font-size="15">发布管道</text><text class="s" x="815" y="226" text-anchor="middle" font-size="12.5">本轮选定（如 Jenkins）</text><text class="s" x="815" y="244" text-anchor="middle" font-size="12.5">核验构建用的就是本次提交</text>
+      <rect class="box" x="700" y="290" width="230" height="86" rx="12"/><text x="815" y="322" text-anchor="middle" font-weight="700" font-size="15">本地运行目录</text><text class="s" x="815" y="346" text-anchor="middle" font-size="12.5">检查点 · 回执 · 待办 · 未知事务</text><text class="s" x="815" y="364" text-anchor="middle" font-size="12.5">支撑暂停、恢复、接管</text>
+      <line class="ln" x1="260" y1="105" x2="320" y2="105" marker-end="url(#ah)"/><line class="ln" x1="320" y1="130" x2="260" y2="130" marker-end="url(#ah)"/>
+      <line class="ln" x1="320" y1="275" x2="260" y2="275" marker-end="url(#ah)"/>
+      <line class="ln" x1="640" y1="93" x2="700" y2="93" marker-end="url(#ah)"/><line class="ln" x1="640" y1="213" x2="700" y2="213" marker-end="url(#ah)"/><line class="ln" x1="640" y1="333" x2="700" y2="333" marker-end="url(#ah)"/>
+    </svg>
+    <figcaption>主 Agent 通过运行时命令读写飞书、仓库、发布管道和本地检查点；subAgent 不签名、不提交、不发消息、不流转状态。</figcaption>
+  </figure>
+
+  <h3>3.3 两种处理模式</h3>
+  <p>每轮任务开始时由启动向导明确询问，即使启动消息里已经提到也会再问一次，避免误改代码。</p>
+  <div class="table-wrap"><table>
+    <tr><th style="width:120px">模式</th><th>做什么</th><th>不做什么</th></tr>
+    <tr><td><span class="pill p-blue">仅排查</span></td><td>只读排查工程，主 Agent 核对证据后写出“已确认现象、证据、必要的下一步”，评论到缺陷（标注「仅为排查结论」），并私聊你，附缺陷链接。缺 QA 才能提供的证据时，走补证流程。</td><td>不改源码、不提交、不发布、不改缺陷业务状态；摘要最多 4000 字节，不把推测写成确认的根因。</td></tr>
+    <tr><td><span class="pill p-green">直接修复</span></td><td>在本轮工作分支上修复，走完整交付链，再按工作流回写状态，需要选定发布管道。</td><td>不直接宣称 QA 通过或关闭；同一发布通道上一条未核验前，不开始下一条交付。</td></tr>
+  </table></div>
+  <p>项目尚未接入修复交付时，向导只提供“仅排查”。</p>
+
+  <h3>3.4 一条缺陷的生命周期</h3>
+  <ol class="steps">
+    <li><strong>筛选。</strong>默认只取“当前状态负责人包含本人，或该字段已明确读取为空”的缺陷。他人负责的跳过；字段缺失、身份未知、权限失败分别诊断，不当作未分配。优先 <code>Blocker</code> 且状态为 <code>OPEN/REOPEN</code>，也识别 <code>EVIDENCE_LACK</code>。</li>
+    <li><strong>签名（<code>begin</code>）。</strong>核对负责人、状态与最近有效签名；无人处理才写入并回读自己的 processing 签名。</li>
+    <li><strong>排查与补丁。</strong>主 Agent 用 <code>worker</code> 准备任务，委派 subAgent；结果经 <code>worker-result</code> 回收。依赖、重复、冲突关系用 <code>relations</code> 按需读取。</li>
+    <li><strong>交付链（直接修复）。</strong>依次执行 validate → commit → push → publish → verify，见下图。</li>
+    <li><strong>状态流转（<code>transition</code>）。</strong>先读取工作流当前允许的流转及必填项，再用真实流转 ID 执行并回读状态。</li>
+    <li><strong>结束（<code>finish</code>）。</strong>状态回读成功后写 done 签名，并在退出摘要里分别列出已交付、wait_qa、handoff、他人负责、处理中、失败等。</li>
+  </ol>
+  <figure>
+    <svg viewBox="0 0 960 190" role="img" aria-label="交付链五个阶段">
+      <defs><marker id="ah2" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="arrow"/></marker></defs>
+      <rect class="b" x="14" y="40" width="160" height="110" rx="12"/><text x="94" y="68" text-anchor="middle" font-weight="700" font-size="15">validate</text><text class="s" x="94" y="92" text-anchor="middle" font-size="12">运行工程检查</text><text class="s" x="94" y="110" text-anchor="middle" font-size="12">核对变更路径与基线</text><text class="s" x="94" y="128" text-anchor="middle" font-size="12">内容未被检查改动</text>
+      <rect class="b" x="204" y="40" width="160" height="110" rx="12"/><text x="284" y="68" text-anchor="middle" font-weight="700" font-size="15">commit</text><text class="s" x="284" y="92" text-anchor="middle" font-size="12">精确暂存审查过的路径</text><text class="s" x="284" y="110" text-anchor="middle" font-size="12">恰好一个基于基线的</text><text class="s" x="284" y="128" text-anchor="middle" font-size="12">新提交</text>
+      <rect class="b" x="394" y="40" width="160" height="110" rx="12"/><text x="474" y="68" text-anchor="middle" font-weight="700" font-size="15">push</text><text class="s" x="474" y="92" text-anchor="middle" font-size="12">推送到本轮工作分支</text><text class="s" x="474" y="110" text-anchor="middle" font-size="12">核对远端分支指向</text><text class="s" x="474" y="128" text-anchor="middle" font-size="12">本次提交</text>
+      <rect class="a" x="584" y="40" width="160" height="110" rx="12"/><text x="664" y="68" text-anchor="middle" font-weight="700" font-size="15">publish</text><text class="s" x="664" y="92" text-anchor="middle" font-size="12">触发本轮发布管道</text><text class="s" x="664" y="110" text-anchor="middle" font-size="12">提交发布标识与</text><text class="s" x="664" y="128" text-anchor="middle" font-size="12">来源提交、证据</text>
+      <rect class="g" x="774" y="40" width="172" height="110" rx="12"/><text x="860" y="68" text-anchor="middle" font-weight="700" font-size="15">verify</text><text class="s" x="860" y="92" text-anchor="middle" font-size="12">确认该次构建成功</text><text class="s" x="860" y="110" text-anchor="middle" font-size="12">且使用的就是</text><text class="s" x="860" y="128" text-anchor="middle" font-size="12">本次提交产物</text>
+      <line class="ln" x1="174" y1="95" x2="204" y2="95" marker-end="url(#ah2)"/><line class="ln" x1="364" y1="95" x2="394" y2="95" marker-end="url(#ah2)"/><line class="ln" x1="554" y1="95" x2="584" y2="95" marker-end="url(#ah2)"/><line class="ln" x1="744" y1="95" x2="774" y2="95" marker-end="url(#ah2)"/>
+    </svg>
+    <figcaption>Git push、CI 派发和任务勾选都不能替代发布核验。commit 或 push 结果未知时，用 <code>deliver --phase reconcile</code> 回读仓库与远端。</figcaption>
+  </figure>
+  <p>如果一条缺陷被已核验的交付覆盖（重复缺陷），用 <code>deliver --phase inherit</code> 引用来源缺陷，再独立 validate 与 verify，不制造空提交、空版本。</p>
+
+  <h3>3.5 多人避让：评论状态签名</h3>
+  <p>Agent 在飞书评论里写一行短签名（形如 <code>[Agent缺陷处理]processing.&lt;指纹&gt;</code>），完整状态留在本地。命令以飞书实际评论作者和缺陷键核验归属：</p>
+  <ul>
+    <li>另一个主运行仍是 processing，就跳过；同一用户的不同 <code>run_id</code> 也算其他运行。</li>
+    <li>普通 QA 讨论不会遮蔽 Agent 签名；评论正文偶然出现“处理中”也无效。</li>
+    <li>subAgent 共用主运行的归属，不自行签名。</li>
+    <li>终态只能结束相匹配的 processing；被接管的旧运行不能用旧终态覆盖新所有者。</li>
+    <li>中断的 processing 不会自动过期，只有明确确认旧运行已停止，才用 <code>handover</code> 接管。</li>
+  </ul>
+
+  <h3>3.6 信息不足与无法裁决</h3>
+  <div class="grid two">
+    <div class="card"><h3>补证（wait_qa）</h3><p>先只读检查该缺陷工作流是否有 <code>EVIDENCE_LACK</code>，再依次：写补证评论（以“请补充”开头的编号清单，每行是 QA 能直接回答的一项）、向本轮 QA 群发卡片并 @ 缺陷创建者、同步并回读状态。评论、卡片、状态各自记回执，互不阻塞。QA 补充实质证据后，下一轮复查会重新评估并入队。</p></div>
+    <div class="card"><h3>交接（handoff）</h3><p>无法裁决或修复时，在 <code>docs/defect-handoffs</code> 生成可检索文档，写明已查事实、阻塞点、证据和接续步骤，并通知你。文档由主 Agent 单独提交、推送后，再用 <code>handoff-result</code> 核验“该提交只含此文档且已进入目标远端分支”。交接文档提交不触发产品发布。</p></div>
+  </div>
+  <p>需要特定测试账号才能复现时，所需条件（环境、等级、入场券、活动资格等）会作为本缺陷的补证项交给 QA，同时继续处理队列里的其他缺陷。</p>
+
+  <h3>3.7 复查节奏与退出</h3>
+  <div class="table-wrap"><table>
+    <tr><th style="width:200px">阶段</th><th>行为</th></tr>
+    <tr><td>启动后</td><td>原生 Goal 核验成功后立即扫描，随后每 5 分钟复查。</td></tr>
+    <tr><td>连续两次空轮</td><td>改为每 30 分钟复查；发现可处理项就恢复 5 分钟并清零计数。</td></tr>
+    <tr><td>什么算“空轮”</td><td>分页和必要复查完整、身份可确认，且无可执行项、无活跃 subAgent、无未知事务。wait_qa、已交接、他人负责等停放项可以计空；读取失败不计空，认证失败不自动重试。</td></tr>
+    <tr><td>候选摘要</td><td>每轮默认最多 5 个候选、8192 字节摘要。这只限制摘要，不代表队列只有 5 条；一批处理完会继续补位。</td></tr>
+    <tr><td>结束</td><td>你手动暂停或停止，或持续故障/待人工。结束时不留后台守护进程。</td></tr>
+  </table></div>
+
+  <h3>3.8 外部动作的可靠性</h3>
+  <p>每个动作分别保存意图、外部 ID 与确认状态。以评论已发、卡片失败为例：只补发卡片，不重复评论。通知按“缺陷 + 请求类型 + 证据版本”去重，不会每轮重发同一问题。已发出的 QA 卡片补 @ 时用 <code>update-notification</code> 原位更新，不重发；需要注意，更新已有卡片加 @ 后，飞书不保证向被 @ 的人新推送提醒，回执里会保留这一说明。</p>
+
+  <h3>3.9 如何分发与接入</h3>
+  <p>这项能力由 Agent Workbench 以“提示词 + 随包安装工具”的方式分发：</p>
+  <div class="table-wrap"><table>
+    <tr><th style="width:180px">环节</th><th>说明</th></tr>
+    <tr><td>适用范围</td><td>绑定 WorldTourCasino 仓库，按需型：处理缺陷时才用。</td></tr>
+    <tr><td>安装</td><td>Agent 按接入提示词运行随包安装工具 <code>feishu-defect-setup.cjs install --host &lt;宿主&gt; --worktree &lt;工作树&gt;</code>，生成独立安装：运行时、Skill、快照、激活记录。</td></tr>
+    <tr><td>宿主登记</td><td>Codex：工作树 <code>.codex/config.toml</code> 的 MCP 条目；Claude Code：项目级 MCP；DeepSeek Harness：本机插件 <code>openspec-gui-workbench</code>。Skill 同时装到用户级 Skills 目录，并清理旧方式复制到工作树的副本。</td></tr>
+    <tr><td>项目绑定</td><td>随包团队模板（不含凭据）：飞书项目、缺陷工作项类型、字段映射（标题、状态、优先级、当前状态负责人、描述）、交接目录、发布提供方、预算。仓库路径替换为当前工作树。</td></tr>
+    <tr><td>个人身份</td><td>Meegle CLI 登录你本人的飞书项目账号；缺陷读写、评论、流转都以你的身份进行。</td></tr>
+    <tr><td>消息应用</td><td>项目飞书应用的 App Secret 存在本机钥匙串，经标准输入提供，不回显、不写文件、不进记录；收件人映射用于 @ 你和 QA 创建者。</td></tr>
+    <tr><td>验收</td><td>Agent 按记录格式写入接入记录（版本、摘要、各验证项证据），工作台读取并展示状态，版本升级后会提示“待升级”。</td></tr>
+  </table></div>
+  <p>升级会生成新的安装修订，进行中的缺陷任务保留原运行记录，可在原工作树和宿主继续。</p>
+</section>
+
+<section id="usage">
+  <h2><span class="no">4</span>使用说明</h2>
+
+  <h3>4.1 首次接入（每台机器、每个宿主一次）</h3>
+  <ol class="steps">
+    <li>确认 Agent Workbench 已安装并启动过（它会生成 <code>~/.agent-workbench/catalog</code>）。</li>
+    <li>在 WorldTourCasino 工作树中打开目标宿主，在工作台“Agent 配置”页复制“飞书缺陷 Agent”的接入提示词，粘贴给 Agent；也可以直接让 Agent 按能力索引自行接入。</li>
+    <li>按 Agent 提示处理阻塞项（见 4.5）：安装 Meegle CLI、完成飞书项目登录、提供消息应用 App Secret、绑定收件人。</li>
+    <li>接入完成后重开宿主会话（DeepSeek Harness 需要重启）。工作台中该能力显示“已达成”即可使用。</li>
+  </ol>
+
+  <h3>4.2 日常使用</h3>
+  <p>在 WorldTourCasino 工作树新开会话，直接说需求，例如：</p>
+  <pre><code>处理飞书缺陷
+处理这个视图里分给我的缺陷：https://project.feishu.cn/&lt;空间&gt;/issueView/&lt;视图ID&gt;
+只排查这条缺陷：https://project.feishu.cn/&lt;空间&gt;/issue/detail/&lt;缺陷ID&gt;
+继续上次的缺陷任务</code></pre>
+  <p>Agent 会调用启动工具 <code>workbench_feishu_defect_prepare</code>（DeepSeek Harness 后续命令使用 <code>workbench_feishu_defect_run</code>），进入启动向导。</p>
+
+  <h3>4.3 启动向导：一次只问一项</h3>
+  <div class="table-wrap"><table>
+    <tr><th style="width:60px">顺序</th><th style="width:130px">步骤</th><th>说明</th></tr>
+    <tr><td>1</td><td>恢复任务</td><td>仅当存在你本人、本工作树、本宿主下可恢复的运行（处理中、已暂停、等待关联 Goal）时才问，最多列三条；选择恢复就沿用原运行、原 Goal 和检查点，向导到此结束。</td></tr>
+    <tr><td>2</td><td>处理模式</td><td>“本轮仅排查，还是直接修复？”</td></tr>
+    <tr><td>3</td><td>工作分支</td><td>默认提供当前分支，也可填写分支名。提交、推送和交接文档都落在这个分支。</td></tr>
+    <tr><td>4</td><td>缺陷来源</td><td>飞书缺陷详情链接或视图链接，可多条；多来源按项目、类型、缺陷 ID 去重。</td></tr>
+    <tr><td>5</td><td>QA 通知群</td><td>群链接或群 ID。群读不到、不是群聊或缺少项目应用机器人时，会说明原因并让你更换。</td></tr>
+    <tr><td>6</td><td>发布管道</td><td>仅“直接修复”才问。发布环境、参数和核验依据所选管道的定义；不要在这里填凭据或带密钥的 URL。</td></tr>
+  </table></div>
+  <div class="callout"><strong>小技巧</strong>启动消息里已经给出的来源、分支会被直接采用，不会再追问。想完全重新开始，明确说“新开一轮”。想沿用之前的选项，可以让 Agent 列出你最近三组已结束运行的配置，选一组再改个别项。</div>
+
+  <h3>4.4 运行期间</h3>
+  <ul>
+    <li><strong>Goal：</strong>预检通过后需要把本轮任务关联到宿主的原生 Goal。DeepSeek Harness 和 Codex 通常由 Agent 自动创建；Claude Code 需要你在同一会话里执行回执给出的 <code>/goal …</code>。关联成功后才开始首轮扫描。</li>
+    <li><strong>看进度：</strong>让 Agent 汇报 <code>status</code>，会列出已完成、停放（wait_qa、handoff）和待人工事项。</li>
+    <li><strong>暂停：</strong>说“暂停”，Agent 会结束在途命令、停止子任务、保存检查点。DeepSeek Harness 持久暂停用 <code>/goal pause</code>，恢复用 <code>/goal resume</code>。</li>
+    <li><strong>恢复：</strong>新开会话，说“继续上次的缺陷任务”，在向导第一步选择原运行。</li>
+    <li><strong>停止：</strong>说“停止”，记录原因和未决事项，并结束 Goal；运行记录保留，下次可沿用选项。</li>
+    <li><strong>QA 回复补证后：</strong>无需手动通知，下一轮复查发现实质新证据就会重新评估并入队。</li>
+  </ul>
+
+  <h3>4.5 常见阻塞与处理</h3>
+  <div class="table-wrap"><table>
+    <tr><th style="width:240px">现象</th><th>处理</th></tr>
+    <tr><td><code>MEEGLE_CLI_REQUIRED</code></td><td>安装飞书项目命令行：<code>npm install -g @lark-project/meegle</code>，然后重试。</td></tr>
+    <tr><td><code>MEEGLE_LOGIN_REQUIRED</code></td><td>按提示登录，在浏览器完成授权后重试。授权过期时，向导会返回 <code>blocked</code>，保留准备编号，授权后沿原编号继续。</td></tr>
+    <tr><td><code>APP_SECRET_REQUIRED</code></td><td>向项目管理员取得该 App ID 对应的 App Secret，经标准输入传给安装工具；不要贴到对话或文件里。</td></tr>
+    <tr><td><code>RECIPIENT_MAPPING_REQUIRED</code></td><td>你的飞书账号还没有收件人映射。需要在工作台完成绑定，映射随新版工作台发布后才能完成。</td></tr>
+    <tr><td>启动工具看不见</td><td>在工作台更新当前宿主的接入，并新开会话（DeepSeek Harness 需重启）。</td></tr>
+    <tr><td>通知群无法读取</td><td>确认群链接、确认项目应用机器人已在群内；可沿用原准备编号更换群。</td></tr>
+    <tr><td>Meegle CLI 参数被拒（<code>meegle_cli_arguments_rejected</code>）</td><td>根据回执里的失败命令定位实际使用的 CLI 并修正，之前确认的来源、分支、群可沿用。</td></tr>
+  </table></div>
+
+  <h3>4.6 使用建议</h3>
+  <ul>
+    <li>首次试用先选“仅排查”，确认评论和私聊的内容符合预期，再切到“直接修复”。</li>
+    <li>让一个会话专注一轮任务；同一发布通道的修复是串行交付的，不要指望同时发布多条。</li>
+    <li>QA 群里看到补证卡片，直接按编号逐项回复即可，不需要读说明。</li>
+    <li>对结论存疑时，看缺陷评论里的签名与记录，以及本地运行目录里的回执，而不是只看 Agent 的口头汇报。</li>
+  </ul>
+</section>
+
+<section id="value">
+  <h2><span class="no">5</span>实际价值</h2>
+  <div class="callout warn"><strong>先说明：目前没有量化数据</strong>本地仅有调试和验收期的运行记录，不足以支撑效率提升的百分比。下面的价值来自设计上能保证的行为；建议上线一段时间后按 5.3 的指标采集再下结论。</div>
+
+  <h3>5.1 与手工处理的对比</h3>
+  <div class="table-wrap"><table>
+    <tr><th style="width:130px">环节</th><th>手工处理</th><th>使用飞书缺陷 Agent</th></tr>
+    <tr><td>找单</td><td>在视图里逐条看负责人、状态、优先级</td><td>按固定规则筛选，Blocker 优先，他人负责或身份未知的明确跳过并说明</td></tr>
+    <tr><td>防撞车</td><td>靠口头或群里招呼</td><td>评论里的签名 + 回读确认，其他运行处理中则避让</td></tr>
+    <tr><td>排查</td><td>开发自己翻代码和日志</td><td>subAgent 按私有证据文件排查，主会话只保留有上限的结论，上下文不被日志淹没</td></tr>
+    <tr><td>要证据</td><td>手写评论，@ QA，靠记忆跟进</td><td>标准化补证清单 + QA 群卡片 + 工作流补证状态，QA 补证后自动重新入队</td></tr>
+    <tr><td>交付</td><td>提交、推送、发布各自操作，是否同一版本靠人核对</td><td>五阶段串行并逐阶段核验“来源提交一致”，不允许把下一条混进待发布内容</td></tr>
+    <tr><td>回写</td><td>容易把“代码已改”写成“已修复”</td><td>分别记录已改、已发布、已核验；不冒充 QA 通过</td></tr>
+    <tr><td>中断</td><td>做到哪靠回忆，重复评论或重复发布</td><td>检查点和回执可恢复；结果未知先核对再重试</td></tr>
+    <tr><td>留痕</td><td>散落在聊天、评论、构建记录</td><td>评论、卡片、提交、发布、交接文档彼此可串联，每个动作有证据</td></tr>
+  </table></div>
+
+  <h3>5.2 对不同角色</h3>
+  <div class="grid">
+    <div class="card"><h3>开发</h3><p>少做机械的找单、回写、通知；把注意力放在需要判断的修复和裁决上。无法裁决的缺陷有现成交接文档，换人也能接。</p></div>
+    <div class="card"><h3>QA</h3><p>收到的补证请求格式统一、可逐项回答；状态与评论一致，不会被“修好了”但没发布的缺陷误导。回归验收的权力仍在 QA。</p></div>
+    <div class="card"><h3>负责人</h3><p>每条缺陷的处理者、阶段、证据都可追溯；退出摘要按已交付、停放、待人工分类，便于判断风险。</p></div>
+    <div class="card"><h3>团队</h3><p>接入由工作台统一分发和验收，凭据不进仓库，三个宿主行为一致，新成员接入成本低，版本升级可见。</p></div>
+  </div>
+
+  <h3>5.3 建议采集的指标</h3>
+  <div class="table-wrap"><table>
+    <tr><th style="width:260px">指标</th><th>说明</th></tr>
+    <tr><td>首次响应时长</td><td>缺陷分配给你，到出现 processing 签名或排查结论的时间。</td></tr>
+    <tr><td>从认领到进入待 QA 回归</td><td>对比使用前后同类缺陷的端到端时长。</td></tr>
+    <tr><td>补证往返次数与耗时</td><td>补证请求发出到 QA 补齐的时间，以及同一缺陷被来回追问的次数。</td></tr>
+    <tr><td>重复处理 / 撞车次数</td><td>两人或两个会话处理同一缺陷的次数。</td></tr>
+    <tr><td>发布核验失败率</td><td>构建与提交不一致、或发布失败后需要重做的比例。</td></tr>
+    <tr><td>QA 回归一次通过率</td><td>反映“修复完成”是否经得起验收。</td></tr>
+    <tr><td>待人工与故障占比</td><td>反映自动处理的边界，指导后续改进。</td></tr>
+  </table></div>
+</section>
+
+<section id="state">
+  <h2><span class="no">6</span>当前状态与边界</h2>
+  <div class="table-wrap"><table>
+    <tr><th style="width:200px">项目</th><th>现状</th></tr>
+    <tr><td>版本</td><td>能力 2.0.1，内含 Skill 1.6.13；已迁移为提示词接入模式，工作台不再提供项目配置、账号授权、收件人映射界面，改由 Agent 按提示词完成。</td></tr>
+    <tr><td>适用项目</td><td>仅 WorldTourCasino 与其对应的飞书项目缺陷（工作项类型 issue）。其他项目需另行收录绑定该项目的能力。</td></tr>
+    <tr><td>宿主</td><td>Codex、Claude Code、DeepSeek Harness 三个宿主共用同一启动顺序；Goal 与提问方式因宿主略有不同。</td></tr>
+    <tr><td>发布</td><td>发布提供方在团队模板中为 Jenkins；实际管道在每轮向导里选择。</td></tr>
+    <tr><td>收件人映射</td><td>来自随包团队映射。新成员账号不在其中时，需等待新版工作台发布映射后才能完成接入。</td></tr>
+  </table></div>
+  <div class="callout warn"><strong>需要知道的边界</strong>
+    <ul style="margin:6px 0 0">
+      <li>复查由当前宿主会话驱动：会话关闭、机器休眠后不会自行唤醒，需要重开会话并“继续上次任务”。</li>
+      <li>subAgent 的只读/修改范围靠提示词约束，不是强制沙箱；工具权限仍以宿主实际能力为准。</li>
+      <li>没有幂等键或可检索证据的外部动作，结果未知时无法自动判断，只能有限核对后转人工，不会声称 exactly-once。</li>
+      <li>已有卡片更新后加 @，飞书不保证新提醒；需要提醒时应使用新发卡片。</li>
+      <li>读取失败不计空轮，认证失败不自动重试；持续失败会以故障或待人工结束，检查点保留。</li>
+    </ul>
+  </div>
+  <p>相关资料：能力提示词在 <code>~/.agent-workbench/catalog/feishu-defect-agent/</code>；Skill 内的 <code>references/binding.md</code>、<code>operations.md</code>、<code>hosts.md</code> 分别说明绑定与启动、执行与恢复、宿主与委派；迁移设计见仓库 <code>openspec/changes/archive/2026-12-01-migrate-feishu-defect-agent/</code>。</p>
+</section>
+
+<footer>飞书缺陷 Agent 说明文档 · 对应能力 2.0.1（Skill 1.6.13）· 2026-12-07。内容依据能力清单、Skill 参考文档和迁移提案整理，如与实际行为不一致，以 Skill 与工作台为准。</footer>
+</main>
+</div>
+<script>
+(function () {
+  var links = Array.prototype.slice.call(document.querySelectorAll('nav a'));
+  var sections = links.map(function (a) { return document.querySelector(a.getAttribute('href')); });
+  function update() {
+    var y = window.scrollY + 120, idx = 0;
+    sections.forEach(function (s, i) { if (s && s.offsetTop <= y) { idx = i; } });
+    links.forEach(function (a, i) { a.classList.toggle('on', i === idx); });
+  }
+  window.addEventListener('scroll', update, { passive: true }); update();
+})();
+</script>
+</body>
+</html>
