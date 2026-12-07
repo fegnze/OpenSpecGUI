@@ -21,6 +21,16 @@
     "delivery": "prompt"
   },
   {
+    "id": "wtc-new-account",
+    "kind": "skill",
+    "name": "WTC Agent 建号",
+    "description": "在 WorldTourCasino 测试环境用无痕 Chrome 建新号，经环境的管理 MCP 设置等级、筹码、付费和建号时间，Spin 升级并验收出报告；可用环境由随能力发布的清单给出。",
+    "version": "1.0.0",
+    "source": "skills/wtc-new-account/capability.json",
+    "origin": "团队测试环境 · Agent 建号流程验证",
+    "delivery": "prompt"
+  },
+  {
     "id": "cv-test1",
     "kind": "mcp",
     "name": "CV 测试一服 MCP",

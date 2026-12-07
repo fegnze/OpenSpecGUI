@@ -176,7 +176,14 @@ function reportContract({ displayHome, host, declaration, digest, operation, fol
     return lines.join('\n');
 }
 
-function renderCapability({ declaration, files, assets = {} }, { home, displayHome, hosts, appVersion }) {
+/** 环境清单渲染成提示词中的表格，供 Agent 和成员核对。 */
+function environmentsTable(environments) {
+    const rows = environments.map(env => '| ' + [env.id, env.name, env.product, env.enabled ? '启用' : '未启用', env.mcp, env.page.url,
+        env.page.serverLabel, env.defaults.subjectId].join(' | ') + ' |');
+    return ['| 环境 id | 名称 | 产品 | 状态 | MCP 登记名 | 页面地址 | 选服标签 | 默认关卡 |', '|---|---|---|---|---|---|---|---|', ...rows].join('\n');
+}
+
+function renderCapability({ declaration, files, environments, assets = {} }, { home, displayHome, hosts, appVersion }) {
     const digest = digestOf(declaration, files, displayHome, assets);
     const versionDir = path.join(home, 'catalog', declaration.id, declaration.version);
     const shownDir = shown(displayHome, 'catalog', declaration.id, declaration.version);
@@ -189,6 +196,11 @@ function renderCapability({ declaration, files, assets = {} }, { home, displayHo
         docsDir: shownDir + '/docs',
         capability: { id: declaration.id, name: declaration.name, version: declaration.version, digest, dir: shownDir },
         legacyBlockPrefix: declaration.legacyBlockPrefix || '',
+        ...(environments ? {
+            environmentsTable: environmentsTable(environments),
+            enabledMcps: environments.filter(env => env.enabled).map(env => '`' + env.mcp + '`').join('、'),
+            environmentCount: String(environments.length)
+        } : {}),
         repositories: declaration.scope.type === 'repository' ? declaration.scope.repositories.map(normalizeRepository).join('、') : ''
     };
     for (const [name, content] of Object.entries(assets)) { output[path.join('assets', ...name.split('/'))] = content; }
@@ -324,7 +336,7 @@ async function publishWorkbenchHome({ catalogRoot, home = defaultHome(), display
     if (currentIndex !== nextIndex) { await writeAtomic(indexFile, nextIndex); }
     return {
         home, hosts, written,
-        capabilities: rendered.map(entry => ({ declaration: entry.item.declaration, digest: entry.digest, versionDir: entry.versionDir }))
+        capabilities: rendered.map(entry => ({ declaration: entry.item.declaration, digest: entry.digest, versionDir: entry.versionDir, environments: entry.item.environments || null }))
     };
 }
 

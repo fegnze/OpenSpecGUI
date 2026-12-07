@@ -43,6 +43,42 @@ function secretKeys(params, prefix = '') {
     return found;
 }
 
+/**
+ * 能力随包发布的结构化环境清单（如 WTC 建号 Skill 可用的测试环境）的校验。
+ * 清单是公开配置，不得含令牌等凭据；新增环境由工作台发布时一并更新。
+ */
+function validateEnvironments(data) {
+    const errors = [];
+    if (!isObject(data) || data.schema !== 1 || !Array.isArray(data.environments) || !data.environments.length) {
+        return ['环境清单需要 schema 为 1 和非空的 environments 数组'];
+    }
+    const ids = new Set();
+    for (const [index, env] of data.environments.entries()) {
+        const label = '环境 #' + (index + 1);
+        if (!isObject(env)) { errors.push(label + ' 必须是对象'); continue; }
+        if (!/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(env.id || '')) { errors.push(label + ' 的 id 必须是小写 kebab-case'); }
+        else if (ids.has(env.id)) { errors.push('环境 id 重复：' + env.id); }
+        ids.add(env.id);
+        if (!nonEmpty(env.name)) { errors.push(label + ' 缺少 name'); }
+        if (!/^[a-z]+$/.test(env.product || '')) { errors.push(label + ' 的 product 必须是小写字母（如 cv、dh）'); }
+        if (typeof env.enabled !== 'boolean') { errors.push(label + ' 的 enabled 必须是布尔值'); }
+        if (!/^[a-z0-9][a-z0-9-]*$/.test(env.mcp || '')) { errors.push(label + ' 的 mcp（MCP 登记名）格式不正确'); }
+        const page = env.page;
+        if (!isObject(page) || !/^https?:\/\//.test(page.url || '') || !nonEmpty(page.serverLabel) ||
+            (page.start !== undefined && !nonEmpty(page.start))) {
+            errors.push(label + ' 的 page 需要 http(s) 的 url 和 serverLabel，start 可选');
+        }
+        const defaults = env.defaults;
+        if (!isObject(defaults) || !Number.isInteger(defaults.newLevel) || defaults.newLevel < 1 || !Number.isInteger(defaults.chips) ||
+            defaults.chips < 1 || !Number.isInteger(defaults.iapTotal) || defaults.iapTotal < 0 || !Number.isInteger(defaults.subjectId) || defaults.subjectId < 1) {
+            errors.push(label + ' 的 defaults 需要整数 newLevel、chips、iapTotal、subjectId');
+        }
+        for (const key of secretKeys(env)) { errors.push(label + ' 不得包含凭据：' + key); }
+    }
+    if (!data.environments.some(env => isObject(env) && env.enabled === true)) { errors.push('至少需要一个启用的环境'); }
+    return errors;
+}
+
 function renderTemplate(text, params) {
     return String(text).replace(/\{\{\s*([a-zA-Z0-9_.-]+)\s*\}\}/g, (match, key) => {
         const value = key.split('.').reduce((current, part) => (isObject(current) ? current[part] : undefined), params);
@@ -76,6 +112,10 @@ function validateDeclaration(declaration, { hosts, files = {} } = {}) {
     if (declaration.assets !== undefined && (!Array.isArray(declaration.assets) ||
         declaration.assets.some(item => !nonEmpty(item) || path.isAbsolute(item) || item.split(/[\\/]/).includes('..')))) {
         add('assets 必须是能力目录内的相对路径列表');
+    }
+    if (declaration.environments !== undefined && (!nonEmpty(declaration.environments) || path.isAbsolute(declaration.environments) ||
+        declaration.environments.split(/[\\/]/).includes('..') || !(declaration.assets || []).some(item => declaration.environments.startsWith(item.replace(/\/$/, '') + '/')))) {
+        add('environments 必须是 assets 目录内的相对路径');
     }
     if (declaration.bundle !== undefined && (!Array.isArray(declaration.bundle) || declaration.bundle.some(item =>
         !isObject(item) || !/^(main|capabilities)\/[A-Za-z0-9._/-]+$/.test(item.from || '') || item.from.split('/').includes('..') ||
@@ -264,10 +304,18 @@ async function loadPromptCapabilities(catalogRoot) {
                 }
             } catch { if (!item.optional) { problems.push(entry.id + '：找不到 bundle ' + item.from); } }
         }
+        let environments = null;
+        if (nonEmpty(declaration.environments)) {
+            try {
+                const data = JSON.parse(await fs.readFile(path.resolve(directory, declaration.environments), 'utf8'));
+                problems.push(...validateEnvironments(data).map(message => entry.id + '：' + message));
+                environments = Array.isArray(data.environments) ? data.environments : null;
+            } catch { problems.push(entry.id + '：无法读取环境清单 ' + declaration.environments); }
+        }
         const errors = validateDeclaration(declaration, { hosts, files });
         if (declaration.id !== entry.id || declaration.version !== entry.version) { errors.push('catalog.json 中的 id 或版本与声明不一致'); }
         problems.push(...errors.map(message => entry.id + '：' + message));
-        capabilities.push({ declaration, files, assets, directory });
+        capabilities.push({ declaration, files, assets, directory, environments });
     }
     problems.push(...findConflicts(capabilities.map(item => item.declaration)));
     if (problems.length) {
@@ -281,5 +329,5 @@ async function loadPromptCapabilities(catalogRoot) {
 module.exports = {
     STRENGTHS, OPERATIONS, PROBE_COMMANDS, MAX_BLOCK_LINES,
     normalizeRepository, secretKeys, renderTemplate, supportedHosts,
-    validateDeclaration, findConflicts, readHosts, loadPromptCapabilities
+    validateDeclaration, validateEnvironments, findConflicts, readHosts, loadPromptCapabilities
 };

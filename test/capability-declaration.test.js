@@ -151,3 +151,13 @@ test('OpenSpec 能力的公开参数供业务仓库读取，格式与 WTC 治理
     const skills = params.skills.split(',').map(name => name.trim());
     assert.ok(skills.length > 0 && skills.every(name => /^openspec(?:-[a-z0-9]+)*$/.test(name)));
 });
+
+test('environments 必须指向 assets 目录内的相对路径', () => {
+    const { validateDeclaration } = require('../src/core/capability-declaration');
+    const declaration = require('../src/capabilities/skills/wtc-new-account/capability.json');
+    const hosts = require('../src/capabilities/hosts.json');
+    assert.deepEqual(validateDeclaration(declaration, { hosts, files: {} }).filter(message => /environments/.test(message)), []);
+    for (const bad of ['/etc/passwd', '../x.json', 'other/environments.json']) {
+        assert.ok(validateDeclaration({ ...declaration, environments: bad }, { hosts, files: {} }).some(message => /environments/.test(message)), bad);
+    }
+});

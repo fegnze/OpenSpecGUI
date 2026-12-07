@@ -211,7 +211,8 @@ class PromptCapabilityService {
             ...evaluated,
             targetStates: declaration.targetStates.map(({ id, description }) => ({ id, description })),
             verification: declaration.verification.map(({ id, target, description, hosts }) => ({ id, target, description, hosts: hosts || null })),
-            unsupportedHosts: declaration.unsupportedHosts || []
+            unsupportedHosts: declaration.unsupportedHosts || [],
+            environments: item.environments || null
         };
     }
 

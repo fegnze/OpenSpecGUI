@@ -98,6 +98,13 @@ test('「Agent 配置」展示本机接入和能力状态矩阵，按记录更�
         // 只有一键接入 / 升级一个批量入口；不出现检查、安装、迁移类按钮。
         assert.deepEqual(labels.filter(function (label) { return /一键/.test(label); }), ['复制一键接入 / 升级提示词']);
         assert.ok(!labels.some(function (label) { return /检查|安装|迁移/.test(label); }), labels.join(','));
+        // 建号 Skill 的详情展示随能力发布的环境清单（只读）。
+        await section.locator('.prompt-caps-kinds [data-kind="skill"]').click();
+        await section.locator('[data-prompt-capability-id="wtc-new-account"]').getByRole('button', { name: 'WTC Agent 建号', exact: true }).click();
+        var envRow = section.locator('.prompt-caps-detail .prompt-caps-environments [data-environment="cv-test1"]');
+        await envRow.waitFor();
+        assert.match(await envRow.textContent(), /CV 测试一服.*cv.*启用.*cv-test1.*localhost:3307.*测试服.*276/);
+        assert.equal(await section.locator('.prompt-caps-detail .prompt-caps-environments tbody tr').count(), 1);
         await page.screenshot({ path: path.join(ui.repositoryRoot, 'artifacts', 'agent-config-prompt-capabilities.png'), fullPage: true }).catch(function () {});
     } finally {
         if (launched) { await launched.electronApp.close(); }

@@ -1,0 +1,1 @@
+{"change":"add-wtc-new-account-skill","workbenchVersion":"0.9.25","result":"随包发布的环境清单进入 Skill 目录、摘要和接入/升级提示词；详情页只读展示；全量 332 项中仅 Squirrel 更新测试在满载时失败，单独运行通过；ghost-mac 已部署 0.9.25，Skill 含 environments.json","notDone":"未让 Agent 实际走一遍建号流程（需要本机 Chrome、MCP 令牌和测试服在线）"}

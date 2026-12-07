@@ -1,0 +1,64 @@
+{
+    "id": "wtc-new-account",
+    "name": "WTC Agent 建号",
+    "version": "1.0.0",
+    "kind": "skill",
+    "summary": "在 WorldTourCasino 的测试环境用本地无痕 Chrome 建新号，经该环境的管理 MCP 设置等级、筹码、累计付费并把建号时间前推一年，再 Spin 升级并验收，输出含 pid、等级、激活活动和操作统计的报告。可用环境由随能力发布的结构化环境清单给出。",
+    "whenToUse": "在 WorldTourCasino 仓库中，用户要求在测试环境（可用环境见环境清单）建新号、造高等级账号或验收新号流程时。",
+    "strength": "on-demand",
+    "scope": {
+        "type": "repository",
+        "repositories": [
+            "github.com/luckyzen/worldtourcasino"
+        ]
+    },
+    "params": {
+        "skillName": "wtc-new-account"
+    },
+    "assets": [
+        "skill/wtc-new-account"
+    ],
+    "environments": "skill/wtc-new-account/environments.json",
+    "targetStates": [
+        {
+            "id": "T1",
+            "description": "宿主的用户级 Skills 目录中有与随包一致的 wtc-new-account Skill（含参考文档和环境清单 environments.json）。"
+        },
+        {
+            "id": "T2",
+            "description": "环境清单中每个启用的环境，其管理 MCP 都已登记在本宿主（本 Skill 依赖它改玩家数据和查活动）。"
+        }
+    ],
+    "verification": [
+        {
+            "id": "V1",
+            "target": "T1",
+            "description": "{{host.skillsDir}}/wtc-new-account/SKILL.md 存在，且整个目录（含 environments.json）与随包内容一致。",
+            "probe": {
+                "type": "file-exists",
+                "path": "{{host.skillsDir}}/wtc-new-account/environments.json"
+            }
+        },
+        {
+            "id": "V2",
+            "target": "T2",
+            "description": "逐个列出启用环境的 MCP 登记名，写明本宿主的 MCP 列表中是否看到；不要写令牌。"
+        }
+    ],
+    "prompts": {
+        "access": "prompts/access.md",
+        "upgrade": "prompts/upgrade.md",
+        "remove": "prompts/remove.md"
+    },
+    "hosts": {
+        "codex": {
+            "type": "skill-dir"
+        },
+        "claude": {
+            "type": "skill-dir"
+        },
+        "dsh": {
+            "type": "skill-dir"
+        }
+    }
+}

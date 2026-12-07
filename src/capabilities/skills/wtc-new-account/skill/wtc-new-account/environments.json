@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "environments": [
+    {
+      "id": "cv-test1",
+      "name": "CV 测试一服",
+      "product": "cv",
+      "enabled": true,
+      "mcp": "cv-test1",
+      "page": {
+        "url": "http://localhost:3307/",
+        "start": "在 WorldTourCasino 主仓库的 scripts/ 下执行 ./build_local_oldvegas.sh",
+        "serverLabel": "测试服"
+      },
+      "defaults": {
+        "newLevel": 200,
+        "chips": 999999999999,
+        "iapTotal": 10000,
+        "subjectId": 276
+      }
+    }
+  ]
+}

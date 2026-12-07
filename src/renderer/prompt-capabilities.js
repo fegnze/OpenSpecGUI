@@ -224,7 +224,28 @@ function hostName(host) {
                     entry.append(checks);
                     targets.append(entry);
                 });
-                detail.append(element('h3', '目标状态与验证标准'), targets, element('h3', '各宿主状态'));
+                detail.append(element('h3', '目标状态与验证标准'), targets);
+                if (item.environments) {
+                    // 随能力发布的结构化环境清单：只读，新增环境由工作台发布更新。
+                    detail.append(element('h3', '环境清单'),
+                        element('p', '随能力发布，写入接入和升级提示词。新增环境由 Agent Workbench 发布更新，复制升级提示词后生效。', 'cap-detail'));
+                    var table = element('table', null, 'prompt-caps-environments');
+                    var headRow = element('tr');
+                    ['名称', '产品', '状态', 'MCP', '页面', '选服标签', '默认关卡'].forEach(function (title) { headRow.append(element('th', title)); });
+                    var tableHead = element('thead');
+                    tableHead.append(headRow);
+                    table.append(tableHead);
+                    var body = element('tbody');
+                    item.environments.forEach(function (env) {
+                        var row = element('tr');
+                        row.dataset.environment = env.id;
+                        [env.name, env.product, env.enabled ? '启用' : '未启用', env.mcp, env.page.url, env.page.serverLabel, String(env.defaults.subjectId)].forEach(function (value) { row.append(element('td', value)); });
+                        body.append(row);
+                    });
+                    table.append(body);
+                    detail.append(table);
+                }
+                detail.append(element('h3', '各宿主状态'));
                 var hosts = element('div', null, 'prompt-caps-hosts');
                 data.hosts.forEach(function (host) {
                     var state = item.hosts[host.id];
