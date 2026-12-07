@@ -62,9 +62,9 @@ test('真实 Squirrel 在本机接收已下载文件并拒绝损坏 ZIP', { skip
 
 test('更新进度窗口在真实 Electron 中显示阶段文字和进度，关闭后销毁', { skip: process.platform !== 'darwin', timeout: 25000 }, async t => {
     const fixture = await createUiFixture();
-    t.after(fixture.cleanup);
     const { electronApp: app } = await ui.launchWorkbench(fixture);
-    t.after(() => app.close());
+    // 先关闭应用再清理临时用户目录，否则应用仍在写入时目录删除会失败。
+    t.after(async () => { await app.close().catch(() => {}); await fixture.cleanup(); });
     const result = await app.evaluate(async electron => {
         const localRequire = process.getBuiltinModule('node:module').createRequire(electron.app.getAppPath() + '/package.json');
         const { createProgressWindow } = localRequire('./src/main/app-update-progress');
@@ -73,15 +73,20 @@ test('更新进度窗口在真实 Electron 中显示阶段文字和进度，关�
         progress.open('正在更新到 9.9.9');
         progress.update('正在下载更新包：45.3 / 126.6 MB（35%）', 0.35);
         const child = electron.BrowserWindow.getAllWindows().find(window => window.getTitle() === '工作台更新');
-        await new Promise(resolve => setTimeout(resolve, 600));
-        const read = await child.webContents.executeJavaScript('[document.getElementById("t").textContent, document.getElementById("s").textContent, document.getElementById("b").value, document.getElementById("b").hasAttribute("value")]');
+        // 等页面加载并写入文字，负载高时不依赖固定延迟。
+        const wait = async check => { for (let i = 0; i < 100; i++) { if (await check()) { return; } await new Promise(resolve => setTimeout(resolve, 50)); } };
+        // 页面加载完成前 executeJavaScript 可能一直不返回，每次读取限时。
+        const limited = promise => Promise.race([promise, new Promise(resolve => setTimeout(() => resolve(['', '']), 400))]);
+        const reading = () => limited(child.webContents.executeJavaScript('[document.getElementById("t").textContent, document.getElementById("s").textContent, document.getElementById("b").value, document.getElementById("b").hasAttribute("value")]'));
+        await wait(async () => (await reading().catch(() => ['', '']))[1] !== '');
+        const read = await reading();
         const image = (await child.capturePage()).toPNG().toString('base64');
         progress.update('正在由系统验证代码签名…', null);
-        await new Promise(resolve => setTimeout(resolve, 300));
+        await wait(async () => (await reading())[1] === '正在由系统验证代码签名…');
         const indeterminate = await child.webContents.executeJavaScript('document.getElementById("b").hasAttribute("value")');
         const open = titles().includes('工作台更新');
         progress.close();
-        await new Promise(resolve => setTimeout(resolve, 100));
+        await wait(async () => !titles().includes('工作台更新'));
         return { read, image, indeterminate, open, closed: !titles().includes('工作台更新') };
     });
     assert.deepEqual(result.read, ['正在更新到 9.9.9', '正在下载更新包：45.3 / 126.6 MB（35%）', 0.35, true]);

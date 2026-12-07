@@ -1,0 +1,1 @@
+{"change":"add-update-restart-prompt-and-hourly-check","workbenchVersion":"0.9.33","result":"已发布 0.9.30 到 0.9.33，ghost-mac 当前为 0.9.32，线上最新为 0.9.33；单元测试覆盖下载完成后的重启提示、启动后立即检查和每小时检查、侧边栏只显示版本和按钮","notDone":"ghost-mac 上 0.9.32 到 0.9.33 的真实升级需要在桌面上点按钮验证"}
