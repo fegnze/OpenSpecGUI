@@ -183,7 +183,13 @@ class PromptCapabilityService {
     async evaluate(item, repository) {
         const { scope, applicable } = this.scopeFor(item.declaration, repository);
         const statuses = {};
-        for (const host of Object.keys(this.published.hosts)) { statuses[host] = await this.statusFor(item, host, scope); }
+        for (const host of Object.keys(this.published.hosts)) {
+            // 当前项目不在能力的作用范围内：这个项目无需接入，不去读别的仓库的记录，也不运行探测。
+            statuses[host] = applicable ? await this.statusFor(item, host, scope) : {
+                status: STATUS.notApplicable, label: STATUS_LABELS[STATUS.notApplicable],
+                reasons: ['当前项目不在该能力的作用范围内，无需接入'], recordVersion: null, reportedAt: null
+            };
+        }
         return { ...this.summary(item.declaration), applicable, hosts: statuses };
     }
 

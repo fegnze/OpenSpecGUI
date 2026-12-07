@@ -16,7 +16,7 @@ const STATUS = Object.freeze({
 });
 const STATUS_LABELS = Object.freeze({
     'not-installed': '未接入', achieved: '已接入', 'upgrade-available': '待升级',
-    'not-achieved': '未达成', abnormal: '异常', 'not-applicable': '不适用', unsupported: '不支持'
+    'not-achieved': '未达成', abnormal: '异常', 'not-applicable': '无需接入', unsupported: '不支持'
 });
 
 const RECORD_SCHEMA = Object.freeze({

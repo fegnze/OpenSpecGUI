@@ -116,11 +116,19 @@ test('记录版本落后、未达成或格式无效时给出对应状态', async
     assert.equal((await pilotStatus(service)).status, 'abnormal');
 });
 
-test('当前仓库不在能力作用范围内时标为不适用但仍展示状态', async t => {
-    const { service } = await setup(t, { origin: 'github.com/other/repo' });
+test('当前仓库不在能力作用范围内时各宿主都显示无需接入，不读取其他仓库的记录', async t => {
+    const { home, service } = await setup(t, { origin: 'github.com/other/repo' });
+    // 即使存在绑定仓库的记录，也不会在其他项目里显示成已接入。
+    await writeRecord(home, 'codex', pilotRecord());
     const item = (await service.list()).capabilities.find(entry => entry.id === pilot.id);
     assert.equal(item.applicable, false);
-    assert.equal(item.hosts.codex.status, 'not-installed');
+    for (const host of ['codex', 'claude', 'dsh']) {
+        assert.equal(item.hosts[host].status, 'not-applicable');
+        assert.equal(item.hosts[host].label, '无需接入');
+    }
+    const generic = (await service.list()).capabilities.find(entry => entry.id === 'portable-paths');
+    assert.equal(generic.applicable, true);
+    assert.notEqual(generic.hosts.codex.status, 'not-applicable');
 });
 
 test('详情返回目标状态与验证标准，提示词与主目录内容一致', async t => {

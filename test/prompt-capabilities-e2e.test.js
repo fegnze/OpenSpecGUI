@@ -42,7 +42,8 @@ test('「Agent 配置」展示本机接入和能力状态矩阵，按记录更�
         await row.waitFor();
         assert.match(await row.textContent(), /常驻/);
         assert.match(await row.textContent(), /当前项目不适用/);
-        assert.equal(await row.locator('[data-prompt-status="not-installed"]').count(), 3);
+        assert.equal(await row.locator('[data-prompt-status="not-applicable"]').count(), 3);
+        assert.match(await row.locator('[data-prompt-status="not-applicable"]').first().textContent(), /无需接入/);
         assert.equal(await page.locator('.cap-legacy-heading').count(), 0);
 
         // Agent 写入入口区块和记录后，已打开的页面自动按新记录判定。
@@ -65,11 +66,19 @@ test('「Agent 配置」展示本机接入和能力状态矩阵，按记录更�
         var detail = section.locator('.prompt-caps-detail');
         await detail.getByRole('heading', { name: pilot.name, exact: true }).waitFor();
         for (var target of pilot.targetStates) { await detail.getByText(target.description).waitFor(); }
+        // 当前项目不在这项能力的作用范围内：各宿主显示无需接入，详情里不提供复制按钮。
+        assert.equal(await detail.locator('[data-prompt-status="not-applicable"]').count(), 3);
+        assert.equal(await detail.locator('.prompt-caps-actions button').count(), 0);
+        // 通用能力在任何项目都适用：详情提供各宿主操作，复制的提示词与主目录一致。
+        var generalName = '可移植的路径';
+        await section.locator('.prompt-caps-table').getByRole('button', { name: generalName, exact: true }).click();
+        await detail.getByRole('heading', { name: generalName, exact: true }).waitFor();
         var dshActions = detail.locator('[data-host="dsh"] .prompt-caps-actions');
         await dshActions.getByRole('button', { name: '复制接入提示词', exact: true }).click();
         await section.locator('.prompt-caps-feedback').getByText(/已复制 DeepSeek Harness 的接入提示词/).waitFor();
         var copied = await app.evaluate(function (api) { return api.clipboard.readText(); });
-        var published = await fs.readFile(path.join(home, 'catalog', pilotId, pilot.version, 'prompts', 'dsh', 'access.md'), 'utf8');
+        var generalVersion = JSON.parse(await fs.readFile(path.join(home, 'catalog', 'index.json'), 'utf8')).capabilities.find(function (item) { return item.id === 'portable-paths'; }).version;
+        var published = await fs.readFile(path.join(home, 'catalog', 'portable-paths', generalVersion, 'prompts', 'dsh', 'access.md'), 'utf8');
         assert.equal(copied, published);
         // 一键按钮是日常首选：蓝色主按钮，旁边不再有"不确定该点哪个"之类的前缀。
         var oneClickText = await section.locator('.prompt-caps-oneclick').textContent();
