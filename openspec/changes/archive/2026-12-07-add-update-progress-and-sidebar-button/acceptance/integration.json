@@ -1,0 +1,1 @@
+{"change":"add-update-progress-and-sidebar-button","workbenchVersion":"0.9.33","result":"进度窗口、带状态的更新控制器、侧边栏更新区已在 ghost-mac 经 0.9.28 / 0.9.29 实测，后续 0.9.30–0.9.33 在其上迭代；归档时全量 350 项测试中仅 2 项更新相关测试在满载时失败，单独运行全部通过（4 项）；ghost-mac 当前为 0.9.33"}
