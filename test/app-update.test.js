@@ -296,6 +296,7 @@ test('更新状态：未启用在线更新时为 unsupported，检查、发现�
     assert.equal(service.getState().status, 'idle');
     const states = stateRecorder(options);
     state.contentLength = true;
+    state.choice = () => 1; // 下载完成后弹出的重启提示选择稍后
     const checked = await service.checkNow();
     assert.deepEqual(states.map(item => item.status), ['checking', 'available']);
     assert.equal(checked.status, 'available');
@@ -312,7 +313,10 @@ test('更新状态：未启用在线更新时为 unsupported，检查、发现�
     // 下载进度向界面推送按间隔节流，关键阶段（校验、系统验证）一定推送。
     assert.ok(downloading.some(item => /校验更新包/.test(item.text)));
     assert.ok(downloading.some(item => /系统验证代码签名/.test(item.text)));
-    assert.equal(state.dialogs.length, 0, '按钮操作全程没有对话框');
+    await service.prompting;
+    // 检查和下载过程没有对话框；下载并验证完成后只弹出一次重启提示。
+    assert.deepEqual(state.dialogs.map(item => item.message), ['版本 0.3.0 已下载并通过系统验证']);
+    assert.deepEqual(state.dialogs[0].buttons, ['重新启动并安装', '稍后']);
     assert.equal(state.installs, 0);
     const installing = service.installFromButton();
     assert.equal(installing.status, 'installing');
@@ -354,8 +358,10 @@ test('更新状态：未启用在线更新、已是最新、检查失败、重�
 test('更新状态：归档进行中时不安装并在状态里说明，归档结束后可安装；状态推送出错不影响更新', async t => {
     const { service, options, state } = await fixture(t);
     options.onState = () => { throw new Error('窗口已关闭'); };
+    state.choice = () => 1;
     await service.checkNow();
     await service.downloadNow();
+    await service.prompting;
     assert.equal(service.getState().status, 'ready');
     state.busy = true;
     const blocked = service.installFromButton();
@@ -378,4 +384,75 @@ test('菜单和后台的对话框流程同样更新状态，稍后之后仍可�
     const after = await service.downloadNow();
     assert.equal(after.status, 'ready');
     assert.ok(states.some(item => item.status === 'downloading'));
+});
+
+test('侧边栏下载完成后弹出重启提示：选择重启则安装，选择稍后保持已就绪，归档进行中不安装', async t => {
+    const { service, state } = await fixture(t);
+    state.choice = () => 0;
+    await service.checkNow();
+    const result = await service.downloadNow();
+    assert.equal(result.status, 'ready', '先返回已就绪状态，不等待对话框');
+    await service.prompting;
+    assert.equal(state.dialogs.length, 1);
+    assert.match(state.dialogs[0].detail, /重新启动应用后完成更新/);
+    assert.equal(state.installs, 1, '选择重启后安装');
+
+    const later = await fixture(t);
+    later.state.choice = () => 1;
+    await later.service.checkNow();
+    await later.service.downloadNow();
+    await later.service.prompting;
+    assert.equal(later.service.getState().status, 'ready');
+    assert.equal(later.state.installs, 0);
+    assert.equal(later.service.installFromButton().status, 'installing', '稍后之后仍可从侧边栏安装');
+
+    const busy = await fixture(t);
+    busy.state.choice = () => 0;
+    busy.state.busy = true;
+    await busy.service.checkNow();
+    await busy.service.downloadNow();
+    await busy.service.prompting;
+    assert.equal(busy.state.installs, 0);
+    assert.match(busy.state.dialogs.at(-1).message, /归档/);
+});
+
+test('定时检查：启动后 30 秒检查一次，之后每小时一次，结果同步状态；对话框每个版本只弹一次', async t => {
+    const { setupAppUpdates, FIRST_CHECK_MS, CHECK_INTERVAL_MS } = require('../src/main/app-update');
+    assert.equal(FIRST_CHECK_MS, 30 * 1000);
+    assert.equal(CHECK_INTERVAL_MS, 60 * 60 * 1000);
+    if (process.platform !== 'darwin') { return; }
+    t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+    const fetches = [];
+    const dialogs = [];
+    const states = [];
+    const updater = new EventEmitter();
+    const feedUrl = feedLocation(base, process.arch);
+    const menu = { items: [{ submenu: { insert() {} } }] };
+    const electron = {
+        app: { isPackaged: true, getVersion: () => '0.2.0', getPath: () => os.tmpdir(), once() {} },
+        autoUpdater: updater,
+        Menu: { getApplicationMenu: () => menu, setApplicationMenu() {}, buildFromTemplate: () => menu },
+        MenuItem: class { constructor(options) { Object.assign(this, options); } },
+        dialog: { showMessageBox: async options => { dialogs.push(options); return { response: 1 }; } },
+        net: { fetch: async url => { fetches.push(url); return new Response(JSON.stringify({ currentRelease: '0.3.0', releases: [{ version: '0.3.0', updateTo: {
+            name: 'x', version: '0.3.0', arch: process.arch, sha256, notes: '说明', pub_date: '2026-12-01T00:00:00Z',
+            url: new URL('agent-workbench-0.3.0-darwin-' + process.arch + '.zip', feedUrl).href } }] })); } },
+        BrowserWindow: class {}
+    };
+    const updates = setupAppUpdates({ electron, base, archiveBusy: () => false, onState: state => states.push(state.status) });
+    const tick = async ms => { t.mock.timers.tick(ms); for (let i = 0; i < 20; i++) { await new Promise(resolve => setImmediate(resolve)); } };
+    assert.equal(fetches.length, 0);
+    await tick(FIRST_CHECK_MS);
+    assert.equal(fetches.length, 1, '启动后首次检查');
+    assert.equal(updates.getState().status, 'available');
+    assert.equal(dialogs.length, 1);
+    await tick(CHECK_INTERVAL_MS);
+    assert.equal(fetches.length, 2, '每小时检查');
+    assert.equal(updates.getState().status, 'available', '稍后之后侧边栏仍显示有新版本');
+    assert.equal(dialogs.length, 1, '同一版本不再重复弹窗');
+    for (let hour = 0; hour < 3; hour++) { await tick(CHECK_INTERVAL_MS); }
+    assert.equal(fetches.length, 5);
+    assert.equal(dialogs.length, 1);
+    assert.ok(states.includes('checking') && states.includes('available'));
+    assert.ok(updates.getState().checkedAt > 0);
 });

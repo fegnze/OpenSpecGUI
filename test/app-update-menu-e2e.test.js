@@ -127,8 +127,9 @@ test('侧边栏底部显示应用更新状态和按钮，按状态分别检查�
     assert.equal(await button.isDisabled(), true);
     assert.deepEqual(await calls(), ['check']);
 
-    await send({ status: 'current', currentVersion: '0.9.0' });
-    await page.waitForFunction(() => document.getElementById('app-update-note').textContent === '已是最新版本');
+    const checkedAt = new Date(2026, 11, 7, 9, 5).getTime();
+    await send({ status: 'current', currentVersion: '0.9.0', checkedAt });
+    await page.waitForFunction(() => document.getElementById('app-update-note').textContent === '已是最新版本，09:05 检查，每小时自动检查');
 
     await send({ status: 'available', currentVersion: '0.9.0', version: '0.9.1', notes: '修复问题' });
     await page.waitForFunction(() => document.getElementById('app-update-button').textContent === '下载更新 0.9.1');

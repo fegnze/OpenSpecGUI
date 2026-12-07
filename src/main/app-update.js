@@ -7,6 +7,10 @@ const { createProgressWindow } = require('./app-update-progress');
 
 function megabytes(bytes) { return (bytes / 1024 / 1024).toFixed(1); }
 
+/** 启动后首次检查的等待时间，以及之后的定时检查间隔。 */
+const FIRST_CHECK_MS = 30 * 1000;
+const CHECK_INTERVAL_MS = 60 * 60 * 1000;
+
 /** Squirrel 在发出 update-downloaded 之前验证安装包的代码签名。 */
 function verifyNative(updater, fileUrl) {
     return new Promise((resolve, reject) => {
@@ -38,6 +42,7 @@ class AppUpdates {
         this.interactive = false;
         this.installing = false;
         this.lastEmit = 0;
+        this.prompting = null;
         this.state = { status: this.supported() ? 'idle' : 'unsupported', currentVersion: options.version };
         this.installError = error => {
             if (this.installing) {
@@ -85,7 +90,7 @@ class AppUpdates {
         catch (error) { this.setState({ status: 'error', message: '检查更新失败：' + (error.message || '无法取得更新。') }); throw error; }
         this.release = release;
         if (!release) { this.setState({ status: 'current', checkedAt: Date.now() }); return null; }
-        this.setState({ status: 'available', version: release.version, notes: release.notes });
+        this.setState({ status: 'available', version: release.version, notes: release.notes, checkedAt: Date.now() });
         return release;
     }
 
@@ -147,8 +152,8 @@ class AppUpdates {
 
     async confirmRestart() {
         const value = this.ready;
-        const answer = await this.notify('版本 ' + value.version + ' 已就绪', (value.notes || '此版本没有附加说明。') +
-            '\n\n立即重新启动，或在下次退出应用时安装。', ['重新启动并安装', '稍后']);
+        const answer = await this.notify('版本 ' + value.version + ' 已下载并通过系统验证', (value.notes || '此版本没有附加说明。') +
+            '\n\n重新启动应用后完成更新。可以现在重启，或稍后在侧边栏点击「重新启动并安装」，也会在下次退出应用时安装。', ['重新启动并安装', '稍后']);
         if (answer.response !== 0) { return; }
         if (this.installNow().blocked) {
             await this.notify('正在归档，暂时无法重启', '归档完成后，选择「检查更新…」即可安装已就绪的版本。');
@@ -209,9 +214,19 @@ class AppUpdates {
     }
 
     /** 侧边栏按钮：下载已发现的更新并验证。 */
-    downloadNow() {
-        if (this.state.status !== 'available' || !this.release) { return Promise.resolve(this.getState()); }
-        return this.exclusive(() => this.stageAndVerify(this.release));
+    async downloadNow() {
+        if (this.state.status !== 'available' || !this.release) { return this.getState(); }
+        const state = await this.exclusive(() => this.stageAndVerify(this.release));
+        // 下载并验证完成后仍然明确弹窗提示重启；不等待对话框关闭，侧边栏先显示已就绪。
+        if (state.status === 'ready' && !this.installing) { this.promptRestart(); }
+        return state;
+    }
+
+    /** 弹出重启提示。同一时间只弹一个，选择稍后后侧边栏的按钮仍可安装。 */
+    promptRestart() {
+        if (this.prompting || !this.ready) { return this.prompting || Promise.resolve(); }
+        this.prompting = this.confirmRestart().catch(() => {}).finally(() => { this.prompting = null; });
+        return this.prompting;
     }
 
     /** 侧边栏按钮：重新启动并安装。归档进行中时在状态里说明，不安装。 */
@@ -239,9 +254,10 @@ function setupAppUpdates({ electron, archiveBusy, base, getWindow = () => null, 
     menu.items[0].submenu.insert(1, new MenuItem({ id: 'check-app-updates', label: '检查更新…', click: () => { updates.check(true); } }));
     Menu.setApplicationMenu(menu);
     if (app.isPackaged && base) {
+        // 定时检查：启动后很快检查一次，之后每小时一次。结果同步到侧边栏，发现新版本时对每个版本只弹一次对话框。
         const check = () => { updates.check(false); };
-        const first = setTimeout(check, 30000);
-        const interval = setInterval(check, 6 * 60 * 60 * 1000);
+        const first = setTimeout(check, FIRST_CHECK_MS);
+        const interval = setInterval(check, CHECK_INTERVAL_MS);
         first.unref();
         interval.unref();
         app.once('will-quit', () => { clearTimeout(first); clearInterval(interval); });
@@ -249,4 +265,4 @@ function setupAppUpdates({ electron, archiveBusy, base, getWindow = () => null, 
     return updates;
 }
 
-module.exports = { setupAppUpdates, AppUpdates };
+module.exports = { setupAppUpdates, AppUpdates, FIRST_CHECK_MS, CHECK_INTERVAL_MS };
