@@ -81,7 +81,7 @@ footer { margin-top: 64px; padding-top: 20px; border-top: 1px solid var(--line);
   <div class="eyebrow">团队内部 · 设计与使用说明</div>
   <h1>Agent Workbench：把团队的 Agent 能力，当作可分发、可验收的产品来管理</h1>
   <p class="lead">Agent Workbench 是一个 macOS 桌面应用。它不替 Agent 干活，只做两件事：把团队约定好的能力打包成带版本的提示词分发出去；再通过 Agent 写下的固定格式记录，加上只读检查，告诉你每台机器、每个 Agent 上这些能力到底有没有接好。</p>
-  <div class="meta"><span class="chip">当前版本 0.9.33</span><span class="chip">宿主：Codex · Claude Code · DeepSeek Harness</span><span class="chip">10 项随包能力</span><span class="chip">Electron · 纯 JS 渲染层</span></div>
+  <div class="meta"><span class="chip">当前版本 0.9.34</span><span class="chip">宿主：Codex · Claude Code · DeepSeek Harness</span><span class="chip">10 项随包能力</span><span class="chip">Electron · 纯 JS 渲染层</span></div>
 </header>
 
 <section id="problem">
@@ -320,12 +320,12 @@ footer { margin-top: 64px; padding-top: 20px; border-top: 1px solid var(--line);
   <h2><span class="no">11</span>当前状态与边界</h2>
   <div class="callout warn"><strong>诚实的部分</strong>下面这些是已知的限制，不是遗漏。</div>
   <ul>
-    <li><strong>发布渠道是团队内部渠道</strong>：应用用团队的 Apple Distribution 证书签名，不公证，通过 SSH 发布到打包机，应用内更新已经可用（已在另一台设备上完成整包升级验证）。指定要求只认 Apple 签发链和团队 ID，证书续期或以后换成同团队的 Developer ID 都能连续升级。仍未做：Developer ID 签名与公证、对外的正式发布地址，以及"升级后确认项目和个人授权可继续使用"的专门验收。浏览器下载的包会被 Gatekeeper 拦截，首次安装要用脚本并清除隔离属性。应用包里随带团队凭据，所以只适合团队内部分发。</li>
+    <li><strong>发布渠道是团队内部渠道</strong>：应用用团队的 Apple Distribution 证书签名，不公证，通过 SSH 发布到打包机，应用内更新已经可用（已在另一台设备上完成整包升级验证）。指定要求只认 Apple 签发链和团队 ID，证书续期或以后换成同团队的 Developer ID 都能连续升级。不做：Developer ID 签名与公证、对外发布地址，因为只在团队内部分发。整包升级后项目登记、本机入口和 27 个能力格子的状态、记录文件都不变，升级前用应用系统凭据身份加密的数据升级后仍可解密，已用 0.9.33 到 0.9.34 在另一台设备上验证。浏览器下载的包会被 Gatekeeper 拦截，首次安装要用脚本并清除隔离属性。应用包里随带团队凭据，所以只适合团队内部分发。</li>
     <li><strong>状态依赖 Agent 的汇报</strong>：只读检查能核对区块、文件、命令版本和仓库状态，但"MCP 能不能调通""授权有没有生效"这类需要联网或交互的项，目前仍取决于 Agent 的实际验证。凭据类检查需要在桌面会话里做，SSH 无法访问钥匙串。</li>
     <li><strong>真实场景的验收仍在推进</strong>：另一台设备的实机验收已发现并修复多处问题（DeepSeek Harness 安装清单缺失、归档预检选错 CLI、摘要比较缺失等）。一键接入的实际执行、Claude Code 下 CV 工具列表偶发超时，仍需在目标机器的桌面会话中继续观察。</li>
     <li><strong>建号 Skill 的环境清单还很少</strong>：已通用化并收录为「WTC Agent 建号」，可用环境由随能力发布的环境清单（<code>environments.json</code>）给出，接入提示词会把它写进 Skill。目前只有 CV 测试一服；CV 二服、三服、模拟服、高性能服和 DH 各服要等对应的管理 MCP 就绪后再加入。清单暂时由维护者随版本更新，面板里在线编辑还没有做。</li>
   </ul>
-  <footer>Agent Workbench 0.9.33 · 本文依据仓库当前实现与规范编写 · 文件：docs/agent-workbench-introduction.html</footer>
+  <footer>Agent Workbench 0.9.34 · 本文依据仓库当前实现与规范编写 · 文件：docs/agent-workbench-introduction.html</footer>
 </section>
 </main>
 </div>
