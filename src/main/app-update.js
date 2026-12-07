@@ -7,8 +7,8 @@ const { createProgressWindow } = require('./app-update-progress');
 
 function megabytes(bytes) { return (bytes / 1024 / 1024).toFixed(1); }
 
-/** 启动后首次检查的等待时间，以及之后的定时检查间隔。 */
-const FIRST_CHECK_MS = 30 * 1000;
+/** 启动后立即检查（排到当前任务之后即可），之后按间隔定时检查。 */
+const FIRST_CHECK_MS = 0;
 const CHECK_INTERVAL_MS = 60 * 60 * 1000;
 
 /** Squirrel 在发出 update-downloaded 之前验证安装包的代码签名。 */
@@ -254,7 +254,7 @@ function setupAppUpdates({ electron, archiveBusy, base, getWindow = () => null, 
     menu.items[0].submenu.insert(1, new MenuItem({ id: 'check-app-updates', label: '检查更新…', click: () => { updates.check(true); } }));
     Menu.setApplicationMenu(menu);
     if (app.isPackaged && base) {
-        // 定时检查：启动后很快检查一次，之后每小时一次。结果同步到侧边栏，发现新版本时对每个版本只弹一次对话框。
+        // 定时检查：启动后立即检查一次，之后每小时一次。结果同步到侧边栏，发现新版本时对每个版本只弹一次对话框。
         const check = () => { updates.check(false); };
         const first = setTimeout(check, FIRST_CHECK_MS);
         const interval = setInterval(check, CHECK_INTERVAL_MS);

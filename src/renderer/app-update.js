@@ -2,32 +2,26 @@
     'use strict';
 
     /** 把更新状态转成侧边栏要显示的内容；不依赖 DOM，便于核对每个状态。 */
-    function clock(time) {
-        if (!time) { return ''; }
-        var date = new Date(time);
-        return ('0' + date.getHours()).slice(-2) + ':' + ('0' + date.getMinutes()).slice(-2);
-    }
-
+    /** 把更新状态转成侧边栏要显示的内容；不依赖 DOM。只显示对使用者有意义的信息，不暴露检查时间、间隔、下载大小等机制。 */
     function describe(state) {
         var version = state.version ? ' ' + state.version : '';
-        var checked = state.checkedAt ? '，' + clock(state.checkedAt) + ' 检查' : '';
         switch (state.status) {
             case 'unsupported':
-                // 没有更新源的构建（开发或自行打包）不显示更新区，不增加噪音。
+                // 没有更新源的构建（开发或自行打包）不显示更新区。
                 return { hideBlock: true };
             case 'checking':
                 return { label: '正在检查…', disabled: true };
             case 'current':
-                return { label: '检查更新', note: '已是最新版本' + checked + '，每小时自动检查' };
+                return { label: '检查更新', latest: true };
             case 'available':
-                return { label: '下载更新' + version, tone: 'primary', note: '有新版本' + version + checked, title: state.notes || '' };
+                return { label: '下载更新' + version, tone: 'primary', title: state.notes || '' };
             case 'downloading':
                 return { label: state.fraction === null || state.fraction === undefined ? '正在处理…' : '正在下载 ' + Math.floor(state.fraction * 100) + '%',
-                    disabled: true, note: state.text || '', progress: typeof state.fraction === 'number' ? state.fraction : null };
+                    disabled: true, progress: typeof state.fraction === 'number' ? state.fraction : null };
             case 'ready':
-                return { label: '重新启动并安装' + version, tone: 'primary', note: state.message || '已下载并通过系统验证', title: state.notes || '' };
+                return { label: '重新启动并安装' + version, tone: 'primary', note: state.message || '', title: state.notes || '' };
             case 'installing':
-                return { label: '正在安装…', disabled: true, note: '应用将自动重新启动' };
+                return { label: '正在安装…', disabled: true };
             case 'error':
                 return { label: '重试检查更新', note: state.message || '更新未完成', noteTone: 'danger' };
             default:
@@ -50,7 +44,7 @@
             block.hidden = Boolean(view.hideBlock);
             if (view.hideBlock) { return; }
             block.dataset.status = state.status;
-            versionLine.textContent = state.currentVersion ? '版本 ' + state.currentVersion : '';
+            versionLine.textContent = state.currentVersion ? '版本 ' + state.currentVersion + (view.latest ? ' · 已是最新' : '') : '';
             note.hidden = !view.note;
             note.textContent = view.note || '';
             if (view.noteTone) { note.dataset.tone = view.noteTone; } else { delete note.dataset.tone; }

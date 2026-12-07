@@ -416,9 +416,9 @@ test('侧边栏下载完成后弹出重启提示：选择重启则安装，选�
     assert.match(busy.state.dialogs.at(-1).message, /归档/);
 });
 
-test('定时检查：启动后 30 秒检查一次，之后每小时一次，结果同步状态；对话框每个版本只弹一次', async t => {
+test('定时检查：启动后立即检查一次，之后每小时一次，结果同步状态；对话框每个版本只弹一次', async t => {
     const { setupAppUpdates, FIRST_CHECK_MS, CHECK_INTERVAL_MS } = require('../src/main/app-update');
-    assert.equal(FIRST_CHECK_MS, 30 * 1000);
+    assert.equal(FIRST_CHECK_MS, 0, '重新启动后立即检查');
     assert.equal(CHECK_INTERVAL_MS, 60 * 60 * 1000);
     if (process.platform !== 'darwin') { return; }
     t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
@@ -442,7 +442,7 @@ test('定时检查：启动后 30 秒检查一次，之后每小时一次，结�
     const updates = setupAppUpdates({ electron, base, archiveBusy: () => false, onState: state => states.push(state.status) });
     const tick = async ms => { t.mock.timers.tick(ms); for (let i = 0; i < 20; i++) { await new Promise(resolve => setImmediate(resolve)); } };
     assert.equal(fetches.length, 0);
-    await tick(FIRST_CHECK_MS);
+    await tick(0);
     assert.equal(fetches.length, 1, '启动后首次检查');
     assert.equal(updates.getState().status, 'available');
     assert.equal(dialogs.length, 1);

@@ -127,9 +127,9 @@ test('侧边栏底部显示应用更新状态和按钮，按状态分别检查�
     assert.equal(await button.isDisabled(), true);
     assert.deepEqual(await calls(), ['check']);
 
-    const checkedAt = new Date(2026, 11, 7, 9, 5).getTime();
-    await send({ status: 'current', currentVersion: '0.9.0', checkedAt });
-    await page.waitForFunction(() => document.getElementById('app-update-note').textContent === '已是最新版本，09:05 检查，每小时自动检查');
+    await send({ status: 'current', currentVersion: '0.9.0', checkedAt: Date.now() });
+    await page.waitForFunction(() => document.getElementById('app-update-version').textContent === '版本 0.9.0 · 已是最新');
+    assert.equal(await note.isVisible(), false, '不显示检查时间、间隔等机制说明');
 
     await send({ status: 'available', currentVersion: '0.9.0', version: '0.9.1', notes: '修复问题' });
     await page.waitForFunction(() => document.getElementById('app-update-button').textContent === '下载更新 0.9.1');
@@ -144,7 +144,7 @@ test('侧边栏底部显示应用更新状态和按钮，按状态分别检查�
     await page.waitForFunction(() => document.getElementById('app-update-button').textContent === '正在下载 35%');
     assert.equal(await button.isDisabled(), true);
     assert.equal(await button.evaluate(node => node.style.getPropertyValue('--progress')), '35%');
-    assert.match(await note.textContent(), /45\.3 \/ 126\.6 MB/);
+    assert.equal(await note.isVisible(), false, '下载中只显示按钮上的百分比');
     await block.screenshot({ path: require('node:path').join(ui.repositoryRoot, 'artifacts', 'sidebar-update-downloading.png') }).catch(() => {});
 
     await send({ status: 'ready', currentVersion: '0.9.0', version: '0.9.1' });
