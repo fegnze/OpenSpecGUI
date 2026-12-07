@@ -1,0 +1,1 @@
+{"change":"add-team-internal-release-signing","workbenchVersion":"0.9.26","result":"用 Apple Distribution 证书构建 0.9.26 两个架构：签名链 Apple Distribution/WWDR/Apple Root CA，带 Apple 时间戳，指定要求为标识符加 Apple 签发链加团队 ID，核验通过；发布到打包机约 20 秒，HTTPS 与内网 HTTP 地址读取一致","notDone":"整包升级实测见任务 2.1"}

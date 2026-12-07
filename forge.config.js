@@ -27,10 +27,7 @@ module.exports = {
         }
     },
     packagerConfig: {
-        ...(release ? {
-            osxSign: { identity: release.identity },
-            osxNotarize: { keychainProfile: release.profile }
-        } : {}),
+        ...(release ? require('./scripts/mac-release').signingConfig(release) : {}),
         asar: { unpack: '**/dsh-plugin/index.mjs' },
         overwrite: true,
         icon: path.resolve(__dirname, 'assets', 'app-icon.icns'),

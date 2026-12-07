@@ -113,13 +113,20 @@ npm run make
 
 成员首次安装与自己 Mac 架构相符的团队签名版。后续从应用菜单检查更新，查看版本说明并在准备好后确认重启。从 OpenSpec GUI 0.7.0 或更早版本首次迁移时，退出旧应用，再手动安装并打开 Agent Workbench。旧更新器按原产品名查找发行包。新应用复用原数据目录、系统凭据身份和已登记宿主的固定入口。项目选用、别名和个人授权保存在同一应用用户目录。
 
-发行机需具备团队的 Developer ID Application 证书、相应私钥，以及通过 `xcrun notarytool store-credentials` 配置的钥匙串凭据。在发行环境设置以下变量。
+发行机需具备签名证书及其私钥，二选一：
+
+- **Developer ID Application**（对外分发）：另需通过 `xcrun notarytool store-credentials` 配置的钥匙串凭据，发行时公证。
+- **Apple Distribution**（团队内部渠道）：只签名，不公证，不需要 notarytool 配置。应用本体的指定要求只认 Apple 签发链和团队 ID，所以证书续期、以后换成同团队的 Developer ID 都能连续升级。浏览器下载的包会被 Gatekeeper 拦截，首次安装请用脚本安装并清除隔离属性（`xattr -dr com.apple.quarantine`）；应用内更新不受影响。证书到期前需要发一版新证书签名的包。
+
+从临时签名的旧版本首次升级到团队签名版本，需要手动重装一次。
+
+在本机导入证书时，除证书和私钥外，还需要钥匙串里有 Apple WWDR 中间证书（G3，新证书可能是 G6）和 Apple Root CA（均为公开证书，可从已配置好的机器导出，并核对 SHA-256 指纹），且不要给证书手动设置"始终信任"，否则 `codesign` 会报 `unable to build chain to self-signed root` 或 `errSecInternalComponent`。在发行环境设置以下变量。
 
 | 变量 | 内容 |
 | --- | --- |
 | `OPENSPEC_GUI_UPDATE_URL` | 团队成员可直接读取的固定 HTTPS 基址，可含站点子目录 |
-| `OPENSPEC_GUI_SIGN_IDENTITY` | 完整的 Developer ID Application 签名身份名称（含团队 ID） |
-| `OPENSPEC_GUI_NOTARY_PROFILE` | 本机 notarytool 钥匙串配置名 |
+| `OPENSPEC_GUI_SIGN_IDENTITY` | 完整的签名身份名称（含团队 ID）：`Developer ID Application: …` 或团队内部渠道的 `Apple Distribution: …` |
+| `OPENSPEC_GUI_NOTARY_PROFILE` | 本机 notarytool 钥匙串配置名（仅 Developer ID 需要） |
 | `OPENSPEC_GUI_RELEASE_NOTES` | 成员检查新版时看到的更新说明 |
 | `OPENSPEC_GUI_RELEASE_SSH` | 发布到打包机：`<ssh 别名>:<相对主目录的发布目录>`，如 `build-machine-1:localResources/agent-workbench`。发布目录需被 `OPENSPEC_GUI_UPDATE_URL` 对应的站点提供 |
 | `OPENSPEC_GUI_RELEASE_WEBROOT` | 不用 SSH 时的替代：发布时对应 HTTPS 基址的静态站点目录，本机或挂载的 POSIX 文件系统，支持硬链接和原子重命名 |

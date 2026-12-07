@@ -23,10 +23,34 @@ function releaseSettings(env) {
     const identity = (env.OPENSPEC_GUI_SIGN_IDENTITY || '').trim();
     const profile = (env.OPENSPEC_GUI_NOTARY_PROFILE || '').trim();
     const notes = (env.OPENSPEC_GUI_RELEASE_NOTES || '').trim();
-    if (!/^Developer ID Application: .+ \([A-Z0-9]{10}\)$/.test(identity) || !profile || !notes) {
-        throw new Error('正式发行需要完整的 Developer ID Application 身份、notarytool 钥匙串配置名和更新说明。');
+    const team = (/\(([A-Z0-9]{10})\)$/.exec(identity) || [])[1];
+    // Developer ID：公证后对外分发。Apple Distribution：团队内部渠道，只签名不公证（首次安装需绕过 Gatekeeper，应用内更新不受影响）。
+    const kind = /^Developer ID Application: .+ \([A-Z0-9]{10}\)$/.test(identity) ? 'developer-id'
+        : /^Apple Distribution: .+ \([A-Z0-9]{10}\)$/.test(identity) ? 'team-internal' : null;
+    if (!kind || !notes || (kind === 'developer-id' && !profile)) {
+        throw new Error('发行需要 OPENSPEC_GUI_SIGN_IDENTITY（Developer ID Application 并配 notarytool 钥匙串配置名，或团队内部渠道的 Apple Distribution）和更新说明。');
     }
-    return { base: base.href.replace(/\/+$/, ''), identity, profile, notes };
+    return { base: base.href.replace(/\/+$/, ''), identity, profile: kind === 'developer-id' ? profile : '', notes, kind, team };
+}
+
+/**
+ * 更新器用旧版本的指定要求校验新包，所以每个版本都要带同一条要求。内部渠道只认 Apple 签发链和团队 ID，
+ * 这样证书续期、换成同团队的 Developer ID 后仍能连续升级。
+ */
+function designatedRequirement(config) {
+    return 'identifier "dev.openspec.gui" and anchor apple generic and certificate leaf[subject.OU] = "' + config.team + '"';
+}
+
+/** Electron Forge 的签名与公证配置。 */
+function signingConfig(config) {
+    if (config.kind === 'developer-id') {
+        return { osxSign: { identity: config.identity }, osxNotarize: { keychainProfile: config.profile } };
+    }
+    // 开头的 = 让 codesign 把它当作要求文本而不是文件路径。
+    const requirement = '=designated => ' + designatedRequirement(config);
+    return { osxSign: { identity: config.identity, optionsForFile: filePath => (
+        // 只给应用本体写入自定义指定要求；内部渠道不公证，不启用强化运行时。
+        { hardenedRuntime: false, ...(path.basename(filePath) === pkg.productName + '.app' ? { requirements: requirement } : {}) }) } };
 }
 
 async function digest(stream) {
@@ -60,7 +84,19 @@ async function verifyZip(zip, arch, config) {
             throw new Error('ZIP 的 CPU 架构与目标目录不匹配。');
         }
         // 通过 Apple 的信任锚、Developer ID Application 证书扩展与团队 ID 验证签发者。
-        const team = config.identity.match(/\(([A-Z0-9]{10})\)$/)[1];
+        const team = config.team || config.identity.match(/\(([A-Z0-9]{10})\)$/)[1];
+        if (config.kind === 'team-internal') {
+            // 内部渠道：Apple 签发链 + 团队 ID，并且包内嵌入的指定要求必须与约定一致（更新器据此校验后续版本）。
+            systemTool('/usr/bin/codesign', ['--verify', '--deep', '--strict', '-R=anchor apple generic and certificate leaf[subject.OU] = "' + team + '"', appPath]);
+            const printed = execFileSync('/usr/bin/codesign', ['-d', '-r-', appPath], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+            const match = /designated => (.+)/.exec(printed);
+            // codesign 输出时会去掉可省略的引号，比较前统一去掉。
+            const plain = text => text.replace(/"/g, '').trim();
+            if (!match || plain(match[1]) !== plain(designatedRequirement({ team }))) {
+                throw new Error('应用的指定要求与团队约定不一致，更新器将无法校验后续版本。');
+            }
+            return recipientMappingDigest;
+        }
         const requirement = 'anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = "' + team + '"';
         systemTool('/usr/bin/codesign', ['--verify', '--deep', '--strict', '-R=' + requirement, appPath]);
         systemTool('/usr/bin/xcrun', ['stapler', 'validate', appPath]);
@@ -288,4 +324,4 @@ if (require.main === module) run(process.argv[2]).catch(error => {
     console.error(error.message);
     process.exitCode = 1;
 });
-module.exports = { releaseSettings, distribute, digest, localStore, sshStore, parseRemote };
+module.exports = { releaseSettings, signingConfig, designatedRequirement, distribute, digest, localStore, sshStore, parseRemote };

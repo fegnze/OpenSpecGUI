@@ -6,7 +6,7 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { releaseSettings, distribute } = require('../scripts/mac-release');
+const { releaseSettings, distribute, signingConfig, designatedRequirement } = require('../scripts/mac-release');
 
 test('正式发行构建要求凭据、说明和固定 HTTPS 地址', () => {
     const env = { OPENSPEC_GUI_SIGN_IDENTITY: 'Developer ID Application: Example (12345ABCDE)',
@@ -74,4 +74,24 @@ test('实际分发目录先放齐可验证的版本包，失败保留旧索引�
     await distribute(version2);
     await assert.rejects(distribute(version1), /更高版本/);
     assert.deepEqual(await Promise.all(archs.map(getIndex)), published);
+});
+
+test('团队内部渠道：Apple Distribution 只签名不公证，指定要求只认 Apple 签发链和团队 ID，且只写入应用本体', () => {
+    const env = { OPENSPEC_GUI_SIGN_IDENTITY: 'Apple Distribution: Example Co., Limited (B43Z6WDASA)',
+        OPENSPEC_GUI_RELEASE_NOTES: '目录更新', OPENSPEC_GUI_UPDATE_URL: 'https://example.test/updates' };
+    const config = releaseSettings(env);
+    assert.equal(config.kind, 'team-internal');
+    assert.equal(config.team, 'B43Z6WDASA');
+    assert.equal(config.profile, '');
+    assert.equal(designatedRequirement(config), 'identifier "dev.openspec.gui" and anchor apple generic and certificate leaf[subject.OU] = "B43Z6WDASA"');
+    const signing = signingConfig(config);
+    assert.equal(signing.osxNotarize, undefined);
+    assert.equal(signing.osxSign.identity, env.OPENSPEC_GUI_SIGN_IDENTITY);
+    assert.deepEqual(signing.osxSign.optionsForFile('/x/out/Agent Workbench.app/Contents/Frameworks/Electron Framework.framework'), { hardenedRuntime: false });
+    assert.deepEqual(signing.osxSign.optionsForFile('/x/out/Agent Workbench.app'), { hardenedRuntime: false, requirements: '=designated => ' + designatedRequirement(config) });
+    for (const key of ['OPENSPEC_GUI_SIGN_IDENTITY', 'OPENSPEC_GUI_RELEASE_NOTES']) assert.throws(() => releaseSettings({ ...env, [key]: '' }));
+    assert.throws(() => releaseSettings({ ...env, OPENSPEC_GUI_SIGN_IDENTITY: 'Apple Development: Someone (B43Z6WDASA)' }));
+    const developerId = releaseSettings({ ...env, OPENSPEC_GUI_SIGN_IDENTITY: 'Developer ID Application: Example (12345ABCDE)', OPENSPEC_GUI_NOTARY_PROFILE: 'release' });
+    assert.equal(developerId.kind, 'developer-id');
+    assert.deepEqual(signingConfig(developerId), { osxSign: { identity: 'Developer ID Application: Example (12345ABCDE)' }, osxNotarize: { keychainProfile: 'release' } });
 });
