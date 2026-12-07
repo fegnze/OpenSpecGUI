@@ -81,7 +81,7 @@ footer { margin-top: 64px; padding-top: 20px; border-top: 1px solid var(--line);
   <div class="eyebrow">团队内部 · 设计与使用说明</div>
   <h1>Agent Workbench：把团队的 Agent 能力，当作可分发、可验收的产品来管理</h1>
   <p class="lead">Agent Workbench 是一个 macOS 桌面应用。它不替 Agent 干活，只做两件事：把团队约定好的能力打包成带版本的提示词分发出去；再通过 Agent 写下的固定格式记录，加上只读检查，告诉你每台机器、每个 Agent 上这些能力到底有没有接好。</p>
-  <div class="meta"><span class="chip">当前版本 0.9.24</span><span class="chip">宿主：Codex · Claude Code · DeepSeek Harness</span><span class="chip">9 项随包能力</span><span class="chip">Electron · 纯 JS 渲染层</span></div>
+  <div class="meta"><span class="chip">当前版本 0.9.33</span><span class="chip">宿主：Codex · Claude Code · DeepSeek Harness</span><span class="chip">10 项随包能力</span><span class="chip">Electron · 纯 JS 渲染层</span></div>
 </header>
 
 <section id="problem">
@@ -159,7 +159,7 @@ footer { margin-top: 64px; padding-top: 20px; border-top: 1px solid var(--line);
     <div class="card"><h3>作用范围（scope）</h3><p>通用，或绑定某个仓库。绑定仓库的能力只在对应仓库显示为适用，其他项目显示"当前项目不适用"。</p></div>
     <div class="card"><h3>落位方式（hosts）</h3><p>上下文区块、Hook、Skill 目录、MCP 登记，四种。每个宿主分别声明，工作台据此知道去哪验证。</p></div>
   </div>
-  <h3>随包的 9 项能力</h3>
+  <h3>随包的 10 项能力</h3>
   <div class="table-wrap"><table>
     <tr><th>能力</th><th>类型</th><th>版本</th><th>强度 · 范围</th><th>做什么</th></tr>
     <tr><td>Agent Workbench 本机接入</td><td>规则 · 入口</td><td>1.2.0</td><td>常驻 · 通用</td><td>写入工作台入口区块，公开能力索引，是其余能力的前提</td></tr>
@@ -167,6 +167,7 @@ footer { margin-top: 64px; padding-top: 20px; border-top: 1px solid var(--line);
     <tr><td>使用 OpenSpec 进行规范驱动开发</td><td>规则</td><td>2.1.0</td><td>常驻 · WTC</td><td>团队 OpenSpec 基线 2.2.0；仓库迁移到全局基线</td></tr>
     <tr><td>归档前同步规范</td><td>规则</td><td>2.0.0</td><td>常驻 · WTC</td><td>归档前先同步增量规范并严格校验</td></tr>
     <tr><td>WTC 提交与推送</td><td>Skill</td><td>3.0.0</td><td>按需 · WTC</td><td>自成整体的两批次提交推送，含脚本与提交规则</td></tr>
+    <tr><td>WTC Agent 建号</td><td>Skill</td><td>1.0.0</td><td>按需 · WTC</td><td>在 WTC 测试环境用无痕 Chrome 建新号，经该环境的管理 MCP 造高等级账号并验收；可用环境由随能力发布的环境清单给出</td></tr>
     <tr><td>飞书缺陷 Agent</td><td>Skill</td><td>2.0.1</td><td>按需 · WTC</td><td>接通飞书项目缺陷与代码工程，逐条排查、回写</td></tr>
     <tr><td>CV 测试一服 MCP</td><td>MCP</td><td>2.0.0</td><td>按需 · WTC</td><td>管理测试环境的数据与活动（团队令牌随包）</td></tr>
     <tr><td>飞书文档</td><td>Tool</td><td>4.0.0</td><td>按需 · 通用</td><td>官方 lark-cli 与官方 Skills，用户身份授权</td></tr>
@@ -238,7 +239,7 @@ footer { margin-top: 64px; padding-top: 20px; border-top: 1px solid var(--line);
   <h2><span class="no">8</span>实现</h2>
   <div class="grid">
     <div class="card"><h3>技术栈</h3><p>Electron 桌面应用，渲染层为纯 JavaScript，无前端框架。测试用 <code>node --test</code>，界面用 Playwright 做端到端和视觉测试。规范驱动开发用 OpenSpec 2.2.0。</p></div>
-    <div class="card"><h3>规模</h3><p>约 8.8 万行 JavaScript（含随包运行时与脚本）；53 个测试文件、327 项测试；12 份正式规范；26 个已归档的变更，每项接入过的改动都有提案、设计、任务和验收记录。</p></div>
+    <div class="card"><h3>规模</h3><p>约 8.9 万行 JavaScript（含随包运行时与脚本）；55 个测试文件、350 项测试；12 份正式规范；31 个已归档的变更，每项接入过的改动都有提案、设计、任务和验收记录。</p></div>
   </div>
   <h3>主要模块</h3>
   <div class="table-wrap"><table>
@@ -251,7 +252,8 @@ footer { margin-top: 64px; padding-top: 20px; border-top: 1px solid var(--line);
     <tr><td><code>main/prompt-capability-service</code></td><td>把声明、记录、探测合成每个格子的状态；监听记录目录触发刷新</td></tr>
     <tr><td><code>renderer/prompt-capabilities</code></td><td>「Agent 配置」页：本机接入卡片、一键按钮、类型页签、能力矩阵、详情</td></tr>
     <tr><td><code>main/feishu-defect-*</code>、<code>installed-*</code></td><td>飞书缺陷能力随包的安装器、运行时与 DeepSeek Harness 桥接器</td></tr>
-    <tr><td><code>scripts/package-*</code></td><td>打包时注入团队凭据（不进仓库），校验打包结果</td></tr>
+    <tr><td><code>main/app-update*</code></td><td>应用自身的在线更新：更新源与摘要核对、带状态的更新控制器（空闲 / 检查中 / 有更新 / 下载中 / 已就绪 / 安装中 / 出错）、下载进度窗口、重启提示、每小时自动检查</td></tr>
+    <tr><td><code>scripts/package-*</code>、发行脚本</td><td>打包时注入团队凭据（不进仓库），校验打包结果；发行时签名、核验最终 ZIP，经 SSH 发布到打包机并原子切换更新索引</td></tr>
   </table></div>
   <h3>几个关键的工程取舍</h3>
   <ul>
@@ -272,6 +274,8 @@ footer { margin-top: 64px; padding-top: 20px; border-top: 1px solid var(--line);
     <li><strong>按提示完成授权</strong>：Agent 会打开浏览器授权页并等待。飞书、Google 的个人授权只需做一次，三个宿主共用。</li>
     <li><strong>回到页面看状态</strong>：记录写入后页面自动刷新，不需要手动点。格子显示"已接入"即完成。</li>
   </ol>
+  <h3>更新工作台本身</h3>
+  <p>侧栏底部的更新区显示当前版本和一个按钮（检查更新 / 下载更新 / 重新启动并安装）。应用启动后立即检查一次，之后每小时检查，发现新版本时每个版本只提醒一次；下载时有进度窗口，下载并通过系统验证签名后提示重启，选择"稍后"也随时可以在侧栏安装。工作台更新后，能力的新内容会随之发布到主目录，各格子按摘要变化显示"待升级"。</p>
   <h3>其他入口</h3>
   <div class="table-wrap"><table>
     <tr><th>场景</th><th>做法</th></tr>
@@ -295,7 +299,7 @@ footer { margin-top: 64px; padding-top: 20px; border-top: 1px solid var(--line);
 <section id="value">
   <h2><span class="no">10</span>意义</h2>
   <div class="grid">
-    <div class="card"><h3>对成员：从"自己配"到"点一下"</h3><p>三个宿主、九项能力，一个按钮加几次授权。不需要理解各宿主的配置细节，也不会因为漏装某项而到用时才发现。</p></div>
+    <div class="card"><h3>对成员：从"自己配"到"点一下"</h3><p>三个宿主、十项能力，一个按钮加几次授权。不需要理解各宿主的配置细节，也不会因为漏装某项而到用时才发现。</p></div>
     <div class="card"><h3>对团队：有一个可验证的基线</h3><p>"团队用的是 OpenSpec 2.2.0、统一的提交规则、同一套飞书缺陷流程"不再是约定，而是每台机器上可以看到状态的事实。</p></div>
     <div class="card"><h3>对项目：能力与仓库解耦</h3><p>规则和 Skill 只在工作台维护一份。业务仓库不再背着多份分叉的副本，换仓库、换分支都不需要重新搭。</p></div>
     <div class="card"><h3>对维护者：改一处，全员可见</h3><p>提示词、Skill、基线版本更新后，所有人的格子自动提示"待升级"，不用逐个通知，也不用担心有人停在旧版本。</p></div>
@@ -316,12 +320,12 @@ footer { margin-top: 64px; padding-top: 20px; border-top: 1px solid var(--line);
   <h2><span class="no">11</span>当前状态与边界</h2>
   <div class="callout warn"><strong>诚实的部分</strong>下面这些是已知的限制，不是遗漏。</div>
   <ul>
-    <li><strong>尚未完成的发布工作</strong>：团队签名、公证和正式发布地址还没做，当前通过内部直接分发，因此应用包里随带的团队凭据只适合团队内部使用。</li>
+    <li><strong>发布渠道是团队内部渠道</strong>：应用用团队的 Apple Distribution 证书签名，不公证，通过 SSH 发布到打包机，应用内更新已经可用（已在另一台设备上完成整包升级验证）。指定要求只认 Apple 签发链和团队 ID，证书续期或以后换成同团队的 Developer ID 都能连续升级。仍未做：Developer ID 签名与公证、对外的正式发布地址，以及"升级后确认项目和个人授权可继续使用"的专门验收。浏览器下载的包会被 Gatekeeper 拦截，首次安装要用脚本并清除隔离属性。应用包里随带团队凭据，所以只适合团队内部分发。</li>
     <li><strong>状态依赖 Agent 的汇报</strong>：只读检查能核对区块、文件、命令版本和仓库状态，但"MCP 能不能调通""授权有没有生效"这类需要联网或交互的项，目前仍取决于 Agent 的实际验证。凭据类检查需要在桌面会话里做，SSH 无法访问钥匙串。</li>
     <li><strong>真实场景的验收仍在推进</strong>：另一台设备的实机验收已发现并修复多处问题（DeepSeek Harness 安装清单缺失、归档预检选错 CLI、摘要比较缺失等）。一键接入的实际执行、Claude Code 下 CV 工具列表偶发超时，仍需在目标机器的桌面会话中继续观察。</li>
-    <li><strong>规划中</strong>：「建号 Skill」收录前先通用化。准备在 Skill 面板提供"环境清单"（CV 测试一服、二服、三服、模拟服、高性能服，DH 各服），在复制接入或升级提示词时植入，新增环境不需要改 Skill。方案待确认。</li>
+    <li><strong>建号 Skill 的环境清单还很少</strong>：已通用化并收录为「WTC Agent 建号」，可用环境由随能力发布的环境清单（<code>environments.json</code>）给出，接入提示词会把它写进 Skill。目前只有 CV 测试一服；CV 二服、三服、模拟服、高性能服和 DH 各服要等对应的管理 MCP 就绪后再加入。清单暂时由维护者随版本更新，面板里在线编辑还没有做。</li>
   </ul>
-  <footer>Agent Workbench 0.9.24 · 本文依据仓库当前实现与规范编写 · 文件：docs/agent-workbench-introduction.html</footer>
+  <footer>Agent Workbench 0.9.33 · 本文依据仓库当前实现与规范编写 · 文件：docs/agent-workbench-introduction.html</footer>
 </section>
 </main>
 </div>
