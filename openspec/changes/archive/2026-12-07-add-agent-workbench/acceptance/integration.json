@@ -1,0 +1,29 @@
+{
+  "change": "add-agent-workbench",
+  "task": "3.5 真实整包升级后项目和个人授权可继续使用",
+  "date": "2026-12-07",
+  "upgrade": {
+    "from": "0.9.33",
+    "to": "0.9.34",
+    "device": "ghost-mac（Apple Silicon，另一台 MacBook）",
+    "path": "侧栏更新区：下载、校验、系统验证签名，ShipIt 安装并自动重新启动",
+    "signing": "Apple Distribution，指定要求为标识符 dev.openspec.gui + Apple 签发链 + 团队 ID；codesign --verify 通过"
+  },
+  "before_after": {
+    "projects": "4 个项目登记与 projects.json 指纹一致",
+    "access": "Codex、Claude Code、DeepSeek Harness 本机入口均为已接入，前后一致",
+    "matrix": "27 个能力格子全部为已接入，逐格状态一致",
+    "records": "30 个记录文件指纹一致",
+    "gwsCredentials": "3 个 gws 授权文件指纹一致",
+    "hostIntegration": "1 个文件指纹一致",
+    "safeStorageProbe": "升级前用应用的系统凭据身份加密一个探针，升级后解密成功"
+  },
+  "notes": [
+    "钥匙串条目 OpenSpec GUI Safe Storage 沿用，升级后无需重新授权",
+    "飞书、Google 的个人授权由各自命令行工具保存，与应用签名无关；SSH 无法读取钥匙串，这部分以授权文件指纹不变为证",
+    "升级的下载在脚本第一次读取按钮前就已开始，推测是该桌面上有人点了发现新版本的对话框；不影响结果，升级走的是同一条应用内更新路径"
+  ],
+  "notDone": [
+    "Developer ID 签名与公证：只在团队内部分发，不做"
+  ]
+}
