@@ -59,3 +59,100 @@ test('真实 Squirrel 在本机接收已下载文件并拒绝损坏 ZIP', { skip
     assert.equal(result.ready, null);
     assert.match(result.last.detail, /系统未接受更新包/);
 });
+
+test('更新进度窗口在真实 Electron 中显示阶段文字和进度，关闭后销毁', { skip: process.platform !== 'darwin', timeout: 25000 }, async t => {
+    const fixture = await createUiFixture();
+    t.after(fixture.cleanup);
+    const { electronApp: app } = await ui.launchWorkbench(fixture);
+    t.after(() => app.close());
+    const result = await app.evaluate(async electron => {
+        const localRequire = process.getBuiltinModule('node:module').createRequire(electron.app.getAppPath() + '/package.json');
+        const { createProgressWindow } = localRequire('./src/main/app-update-progress');
+        const progress = createProgressWindow({ electron, enabled: () => true, throttleMs: 0 });
+        const titles = () => electron.BrowserWindow.getAllWindows().map(window => window.getTitle());
+        progress.open('正在更新到 9.9.9');
+        progress.update('正在下载更新包：45.3 / 126.6 MB（35%）', 0.35);
+        const child = electron.BrowserWindow.getAllWindows().find(window => window.getTitle() === '工作台更新');
+        await new Promise(resolve => setTimeout(resolve, 600));
+        const read = await child.webContents.executeJavaScript('[document.getElementById("t").textContent, document.getElementById("s").textContent, document.getElementById("b").value, document.getElementById("b").hasAttribute("value")]');
+        const image = (await child.capturePage()).toPNG().toString('base64');
+        progress.update('正在由系统验证代码签名…', null);
+        await new Promise(resolve => setTimeout(resolve, 300));
+        const indeterminate = await child.webContents.executeJavaScript('document.getElementById("b").hasAttribute("value")');
+        const open = titles().includes('工作台更新');
+        progress.close();
+        await new Promise(resolve => setTimeout(resolve, 100));
+        return { read, image, indeterminate, open, closed: !titles().includes('工作台更新') };
+    });
+    assert.deepEqual(result.read, ['正在更新到 9.9.9', '正在下载更新包：45.3 / 126.6 MB（35%）', 0.35, true]);
+    assert.equal(result.indeterminate, false);
+    assert.equal(result.open, true);
+    assert.equal(result.closed, true);
+    await require('node:fs/promises').writeFile(require('node:path').join(ui.repositoryRoot, 'artifacts', 'update-progress-window.png'), Buffer.from(result.image, 'base64')).catch(function () {});
+});
+
+test('侧边栏底部显示应用更新状态和按钮，按状态分别检查、下载、安装', { skip: process.platform !== 'darwin', timeout: 40000 }, async t => {
+    const fixture = await createUiFixture();
+    t.after(fixture.cleanup);
+    const { electronApp: app, page } = await ui.launchWorkbench(fixture);
+    t.after(() => app.close());
+    const send = state => app.evaluate((electron, value) => {
+        electron.BrowserWindow.getAllWindows()[0].webContents.send('app-update:changed', value);
+    }, state);
+    const block = page.locator('#app-update');
+    const button = page.locator('#app-update-button');
+    const note = page.locator('#app-update-note');
+
+    // 开发构建没有更新源：整个更新区不显示。
+    await page.waitForFunction(() => window.OpenSpecAppUpdate !== undefined);
+    await page.waitForTimeout(300);
+    assert.equal(await block.isVisible(), false, '没有更新源的构建不显示更新区');
+
+    // 按钮通过 IPC 调用主进程：记录调用并返回下一个状态。
+    await app.evaluate(electron => {
+        globalThis.__calls = [];
+        for (const action of ['check', 'download', 'install']) {
+            electron.ipcMain.removeHandler('app-update:' + action);
+            electron.ipcMain.handle('app-update:' + action, () => { globalThis.__calls.push(action); return { status: 'checking', currentVersion: '0.9.0' }; });
+        }
+    });
+    const calls = () => app.evaluate(() => globalThis.__calls.slice());
+
+    await send({ status: 'idle', currentVersion: '0.9.0' });
+    await block.waitFor();
+    assert.equal(await page.locator('#app-update-version').textContent(), '版本 0.9.0');
+    await page.waitForFunction(() => document.getElementById('app-update-button').textContent === '检查更新');
+    await button.click();
+    await page.waitForFunction(() => document.getElementById('app-update-button').textContent === '正在检查…');
+    assert.equal(await button.isDisabled(), true);
+    assert.deepEqual(await calls(), ['check']);
+
+    await send({ status: 'current', currentVersion: '0.9.0' });
+    await page.waitForFunction(() => document.getElementById('app-update-note').textContent === '已是最新版本');
+
+    await send({ status: 'available', currentVersion: '0.9.0', version: '0.9.1', notes: '修复问题' });
+    await page.waitForFunction(() => document.getElementById('app-update-button').textContent === '下载更新 0.9.1');
+    assert.equal(await button.getAttribute('data-tone'), 'primary');
+    assert.equal(await button.getAttribute('title'), '修复问题');
+    await block.screenshot({ path: require('node:path').join(ui.repositoryRoot, 'artifacts', 'sidebar-update-available.png') }).catch(() => {});
+    await button.click();
+    await page.waitForFunction(() => document.getElementById('app-update-button').textContent === '正在检查…');
+    assert.deepEqual(await calls(), ['check', 'download']);
+
+    await send({ status: 'downloading', currentVersion: '0.9.0', version: '0.9.1', text: '正在下载更新包：45.3 / 126.6 MB（35%）', fraction: 0.35 });
+    await page.waitForFunction(() => document.getElementById('app-update-button').textContent === '正在下载 35%');
+    assert.equal(await button.isDisabled(), true);
+    assert.equal(await button.evaluate(node => node.style.getPropertyValue('--progress')), '35%');
+    assert.match(await note.textContent(), /45\.3 \/ 126\.6 MB/);
+    await block.screenshot({ path: require('node:path').join(ui.repositoryRoot, 'artifacts', 'sidebar-update-downloading.png') }).catch(() => {});
+
+    await send({ status: 'ready', currentVersion: '0.9.0', version: '0.9.1' });
+    await page.waitForFunction(() => document.getElementById('app-update-button').textContent === '重新启动并安装 0.9.1');
+    await button.click();
+    assert.deepEqual(await calls(), ['check', 'download', 'install']);
+
+    await send({ status: 'error', currentVersion: '0.9.0', message: '检查更新失败：网络已断开' });
+    await page.waitForFunction(() => document.getElementById('app-update-button').textContent === '重试检查更新');
+    assert.equal(await note.getAttribute('data-tone'), 'danger');
+    assert.match(await note.textContent(), /网络已断开/);
+});

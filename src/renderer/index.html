@@ -19,6 +19,7 @@
     <script defer src="workbench-status.js"></script>
     <script defer src="prompt-capabilities.js"></script>
     <script defer src="capability-page.js"></script>
+    <script defer src="app-update.js"></script>
     <script defer src="app.js"></script>
 </head>
 <body>
@@ -78,6 +79,12 @@
                     <span>归档</span>
                 </button>
             </nav>
+
+            <section class="app-update" id="app-update" aria-label="应用更新" hidden>
+                <small class="app-update-version" id="app-update-version"></small>
+                <p class="app-update-note" id="app-update-note" role="status" aria-live="polite" hidden></p>
+                <button type="button" class="app-update-button" id="app-update-button"></button>
+            </section>
         </aside>
 
         <section class="workspace">

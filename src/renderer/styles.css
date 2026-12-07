@@ -276,6 +276,30 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 }
 .primary-nav button[aria-current="page"] svg { color: var(--green); }
 
+/* 侧边栏底部的应用更新：版本、状态说明和一个按钮，位于导航之下。 */
+.app-update { border-top: 1px solid #2a3437; display: grid; gap: 6px; margin-top: auto; padding: 12px 2px 0; }
+.app-update[hidden], .app-update-note[hidden], .app-update-button[hidden] { display: none; }
+.app-update-version { color: var(--sidebar-muted); font-size: 11px; padding: 0 6px; }
+.app-update-note { color: var(--sidebar-muted); font-size: 11px; line-height: 1.45; margin: 0; overflow-wrap: anywhere; padding: 0 6px; }
+.app-update-note[data-tone="danger"] { color: #ff9c8f; }
+.app-update-button {
+    --progress: 0%;
+    background: var(--sidebar-raised);
+    border: 1px solid #303c3f;
+    border-radius: 4px;
+    color: var(--sidebar-text);
+    font-size: 13px;
+    min-height: 34px;
+    padding: 6px 12px;
+    position: relative;
+    text-align: center;
+}
+.app-update-button:not(:disabled):hover { background: #202a2d; }
+.app-update-button[data-tone="primary"] { background: #2f6fdc; border-color: #2f6fdc; color: #fff; font-weight: 600; }
+.app-update-button[data-tone="primary"]:not(:disabled):hover { background: #3a7cf0; }
+.app-update-button:disabled { cursor: default; opacity: .85; }
+.app-update[data-status="downloading"] .app-update-button { background: linear-gradient(90deg, #2f6fdc var(--progress), var(--sidebar-raised) var(--progress)); }
+
 .workspace {
     background: var(--surface);
     border: 0;

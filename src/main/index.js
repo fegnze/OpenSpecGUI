@@ -24,6 +24,7 @@ var protocol = electron.protocol;
 var shell = electron.shell;
 var appIconPath = path.resolve(__dirname, '..', '..', 'assets', 'app-icon.png');
 var mainWindow = null;
+var appUpdates = null;
 var service = null;
 var embeddedAppHost = null;
 var backgroundUiTests = process.env.OPENSPEC_GUI_TEST_BACKGROUND === '1';
@@ -193,6 +194,8 @@ if (!app.requestSingleInstanceLock()) {
                 path.join(installDataPath, 'agent-installations'), path.join(app.getPath('userData'), 'agent-installations')], promptIds);
         } catch (error) { console.error('无法清理已迁移能力的旧安装记录', error.message); }
         registerIpc({
+            appUpdates: function () { return appUpdates; },
+            appVersion: app.getVersion(),
             ipcMain: ipcMain,
             dialog: dialog,
             clipboard: clipboard,
@@ -203,9 +206,13 @@ if (!app.requestSingleInstanceLock()) {
         });
         uiReady = true;
         if (!mainWindow) { createWindow(); }
-        setupAppUpdates({
+        appUpdates = setupAppUpdates({
             electron: electron,
             base: require('../../package.json').openspecGUIUpdateBaseURL,
+            getWindow: function () { return mainWindow; },
+            onState: function (state) {
+                if (mainWindow && !mainWindow.isDestroyed()) { mainWindow.webContents.send('app-update:changed', state); }
+            },
             archiveBusy: function () { return service.archiveService.busy || service.archiveService.preparing > 0; }
         });
 

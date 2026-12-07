@@ -8,6 +8,17 @@ function invoke(channel, payload) {
 }
 
 contextBridge.exposeInMainWorld('openSpecGUI', Object.freeze({
+    appUpdate: Object.freeze({
+        state: function () { return invoke('app-update:state', {}); },
+        check: function () { return invoke('app-update:check', {}); },
+        download: function () { return invoke('app-update:download', {}); },
+        install: function () { return invoke('app-update:install', {}); },
+        onChanged: function (callback) {
+            var listener = function (event, state) { callback(state); };
+            ipcRenderer.on('app-update:changed', listener);
+            return function () { ipcRenderer.removeListener('app-update:changed', listener); };
+        }
+    }),
     promptCapabilities: Object.freeze({
         list: function () { return invoke('prompt-capabilities:list', {}); },
         detail: function (id) { return invoke('prompt-capabilities:detail', { id: id }); },

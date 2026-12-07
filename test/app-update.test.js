@@ -11,6 +11,7 @@ const { createHash } = require('node:crypto');
 const { execFileSync } = require('node:child_process');
 const { AppUpdates } = require('../src/main/app-update');
 const { feedLocation, selectRelease, inspectBundle } = require('../src/main/app-update-feed');
+const { createProgressWindow } = require('../src/main/app-update-progress');
 
 const base = 'https://updates.example.test/team';
 const arch = 'arm64';
@@ -68,6 +69,7 @@ async function fixture(t) {
             state.fetches.push(url);
             assert.equal(request.redirect, 'error');
             if (state.offline) { throw new Error('网络已断开'); }
+            if (url !== feed.href && state.contentLength) { return new Response(state.bytes, { headers: { 'content-length': String(state.bytes.length) } }); }
             return new Response(url === feed.href ? JSON.stringify(state.index) : state.bytes);
         },
         async inspect(file, release) { assert.deepEqual(await fs.readFile(file), bytes); assert.equal(release.arch, arch); },
@@ -169,4 +171,211 @@ test('macOS 校验新旧品牌 ZIP 中的应用名称、版本和架构', { skip
         await assert.rejects(check('0.8.0', 'arm64', 'other-product'), /名称/);
         await assert.rejects(check('0.8.0', 'arm64', slug === 'openspec-gui' ? 'agent-workbench' : 'openspec-gui'), /Info.plist/);
     }
+});
+
+function recorder() {
+    const calls = [];
+    return { calls, open: (...args) => calls.push(['open', ...args]), update: (...args) => calls.push(['update', ...args]), close: () => calls.push(['close']) };
+}
+
+test('下载、校验、系统验证和安装各阶段都有进度提示，结束后关闭', async t => {
+    const { service, options, state } = await fixture(t);
+    const progress = options.progress = recorder();
+    state.contentLength = true;
+    await service.check(true);
+    const names = progress.calls.map(call => call[0]);
+    assert.equal(names[0], 'open');
+    assert.match(progress.calls[0][1], /正在更新到 0\.3\.0/);
+    const closeIndex = progress.calls.findIndex(call => call[0] === 'close');
+    const texts = progress.calls.slice(0, closeIndex).filter(call => call[0] === 'update').map(call => call[1]);
+    assert.ok(texts.some(text => /正在下载更新包：.*MB（100%）/.test(text)), texts.join('|'));
+    assert.ok(texts.some(text => /校验更新包/.test(text)));
+    assert.equal(texts.at(-1), '正在由系统验证代码签名…');
+    const closeAt = names.indexOf('close');
+    assert.ok(closeAt > names.lastIndexOf('update', closeAt - 1) && closeAt < names.length - 1, '先关闭下载进度，再询问重启');
+    const download = progress.calls.find(call => call[0] === 'update' && /下载/.test(call[1]));
+    assert.equal(download[2], 1);
+    // 确认重启时再显示安装进度。
+    assert.deepEqual(progress.calls.slice(closeAt + 1).map(call => call[0]), ['open', 'update']);
+    assert.match(progress.calls.at(-2)[1], /正在安装 0\.3\.0/);
+    assert.match(progress.calls.at(-1)[1], /自动重新启动/);
+    assert.equal(state.installs, 1);
+});
+
+test('服务端不给内容长度时只显示已下载大小；下载失败、校验失败也会关闭进度窗口', async t => {
+    const { service, options, state } = await fixture(t);
+    const progress = options.progress = recorder();
+    await service.check(true);
+    assert.ok(progress.calls.some(call => call[0] === 'update' && /^正在下载更新包：[\d.]+ MB$/.test(call[1]) && call[2] === null), JSON.stringify(progress.calls));
+    progress.calls.length = 0;
+    state.bytes = Buffer.from('damaged');
+    state.offline = false;
+    service.ready = null;
+    service.installing = false;
+    await service.check(true);
+    assert.match(state.dialogs.at(-1).detail, /SHA-256/);
+    assert.equal(progress.calls.at(-1)[0], 'close');
+    assert.equal(progress.calls.filter(call => call[0] === 'open').length, progress.calls.filter(call => call[0] === 'close').length);
+});
+
+test('进度窗口出错不影响更新流程', async t => {
+    const { service, options, state } = await fixture(t);
+    options.progress = { open() { throw new Error('窗口创建失败'); }, update() { throw new Error('x'); }, close() { throw new Error('y'); } };
+    await service.check(true);
+    assert.equal(state.installs, 1);
+});
+
+class FakeWindow {
+    static all = [];
+    constructor(options) {
+        this.options = options; this.scripts = []; this.destroyed = false; this.shown = false; this.progress = [];
+        this.webContents = { on() {}, setWindowOpenHandler() {}, executeJavaScript: async script => { this.scripts.push(script); } };
+        FakeWindow.all.push(this);
+    }
+    setMenuBarVisibility() {}
+    async loadURL(url) { this.url = url; }
+    show() { this.shown = true; }
+    isDestroyed() { return this.destroyed; }
+    destroy() { this.destroyed = true; }
+    setProgressBar(value) { this.progress.push(value); }
+}
+
+test('进度窗口：固定页面、文字以 textContent 写入、按间隔节流，关闭时销毁并清除 Dock 进度', async t => {
+    FakeWindow.all = [];
+    const parent = new FakeWindow({});
+    let time = 0;
+    const window = createProgressWindow({ electron: { BrowserWindow: FakeWindow }, getParent: () => parent, throttleMs: 100, now: () => time });
+    window.open('正在更新到 1.0.0');
+    const child = FakeWindow.all.at(-1);
+    assert.equal(child.options.closable, false);
+    assert.equal(child.options.parent, parent);
+    assert.equal(child.options.webPreferences.nodeIntegration, false);
+    assert.equal(child.options.webPreferences.sandbox, true);
+    assert.match(decodeURIComponent(child.url), /Content-Security-Policy/);
+    window.update('正在下载 "危险" </script>', 0.1);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(child.shown, true);
+    const first = child.scripts.at(-1);
+    assert.match(first, /textContent="正在下载 \\"危险\\" <\/script>"/);
+    assert.match(first, /b\.value=0\.1;/);
+    const written = child.scripts.length;
+    time = 10; window.update('正在下载 "危险" </script>', 0.2);
+    time = 20; window.update('正在下载 "危险" </script>', 0.3);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(child.scripts.length, written, '同一文字的快速更新被节流');
+    time = 200; window.update('正在下载 "危险" </script>', 0.5);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(child.scripts.length, written + 1);
+    window.update('正在校验', null);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.match(child.scripts.at(-1), /removeAttribute\("value"\)/);
+    assert.ok(parent.progress.includes(0.5) && parent.progress.at(-1) === -1);
+    window.close();
+    assert.equal(child.destroyed, true);
+    assert.equal(parent.progress.at(-1), -1);
+    assert.equal(window.active, false);
+    window.update('关闭后的更新被忽略', 0.9);
+    assert.equal(FakeWindow.all.length, 2);
+});
+
+test('进度窗口在界面测试的后台模式下不创建窗口', () => {
+    FakeWindow.all = [];
+    const window = createProgressWindow({ electron: { BrowserWindow: FakeWindow }, enabled: () => false });
+    window.open('x'); window.update('y', 0.5); window.close();
+    assert.equal(FakeWindow.all.length, 0);
+});
+
+function stateRecorder(options) {
+    const states = [];
+    options.onState = state => states.push(state);
+    return states;
+}
+
+test('更新状态：未启用在线更新时为 unsupported，检查、发现、下载、就绪依次推送，按钮操作不弹对话框', async t => {
+    const { service, options, state } = await fixture(t);
+    assert.equal(service.getState().status, 'idle');
+    const states = stateRecorder(options);
+    state.contentLength = true;
+    const checked = await service.checkNow();
+    assert.deepEqual(states.map(item => item.status), ['checking', 'available']);
+    assert.equal(checked.status, 'available');
+    assert.equal(checked.version, '0.3.0');
+    assert.equal(checked.notes, '更新了团队目录');
+    assert.equal(checked.currentVersion, '0.2.0');
+    const downloaded = await service.downloadNow();
+    assert.equal(downloaded.status, 'ready');
+    const sequence = states.map(item => item.status);
+    assert.deepEqual(sequence.slice(0, 2), ['checking', 'available']);
+    assert.ok(sequence.includes('downloading'));
+    assert.equal(sequence.at(-1), 'ready');
+    const downloading = states.filter(item => item.status === 'downloading');
+    // 下载进度向界面推送按间隔节流，关键阶段（校验、系统验证）一定推送。
+    assert.ok(downloading.some(item => /校验更新包/.test(item.text)));
+    assert.ok(downloading.some(item => /系统验证代码签名/.test(item.text)));
+    assert.equal(state.dialogs.length, 0, '按钮操作全程没有对话框');
+    assert.equal(state.installs, 0);
+    const installing = service.installFromButton();
+    assert.equal(installing.status, 'installing');
+    assert.equal(state.installs, 1);
+});
+
+test('更新状态：未启用在线更新、已是最新、检查失败、重复点击和下载失败', async t => {
+    const { service, options, state } = await fixture(t);
+    options.base = '';
+    assert.equal(service.supported(), false);
+    assert.equal((await service.checkNow()).status, 'idle', '未启用时不发起检查');
+    options.base = base;
+    state.index = manifest('0.2.0');
+    assert.equal((await service.checkNow()).status, 'current');
+    state.offline = true;
+    const failed = await service.checkNow();
+    assert.equal(failed.status, 'error');
+    assert.match(failed.message, /检查更新失败.*网络/);
+    state.offline = false;
+    state.index = manifest();
+    // 并发的两次点击只检查一次。
+    const before = state.fetches.length;
+    const [first, second] = await Promise.all([service.checkNow(), service.checkNow()]);
+    assert.equal(state.fetches.length, before + 1);
+    assert.equal(second.status === 'available' || second.status === 'checking', true);
+    assert.equal(first.status, 'available');
+    // 没有可下载的更新时点击下载不做任何事。
+    const idle = await fixture(t);
+    assert.equal((await idle.service.downloadNow()).status, 'idle');
+    // 下载内容被篡改：状态为 error，之后可以重新检查。
+    state.bytes = Buffer.from('damaged');
+    const broken = await service.downloadNow();
+    assert.equal(broken.status, 'error');
+    assert.match(broken.message, /更新未完成.*SHA-256/);
+    state.bytes = bytes;
+    assert.equal((await service.checkNow()).status, 'available');
+});
+
+test('更新状态：归档进行中时不安装并在状态里说明，归档结束后可安装；状态推送出错不影响更新', async t => {
+    const { service, options, state } = await fixture(t);
+    options.onState = () => { throw new Error('窗口已关闭'); };
+    await service.checkNow();
+    await service.downloadNow();
+    assert.equal(service.getState().status, 'ready');
+    state.busy = true;
+    const blocked = service.installFromButton();
+    assert.equal(blocked.status, 'ready');
+    assert.match(blocked.message, /归档/);
+    assert.equal(state.installs, 0);
+    state.busy = false;
+    assert.equal(service.installFromButton().status, 'installing');
+    assert.equal(state.installs, 1);
+});
+
+test('菜单和后台的对话框流程同样更新状态，稍后之后仍可从状态里下载', async t => {
+    const { service, options, state } = await fixture(t);
+    const states = stateRecorder(options);
+    state.choice = request => (request.buttons.includes('下载并验证') ? 1 : 0);
+    await service.check(false);
+    assert.equal(service.getState().status, 'available');
+    assert.equal(service.getState().version, '0.3.0');
+    state.choice = undefined;
+    const after = await service.downloadNow();
+    assert.equal(after.status, 'ready');
+    assert.ok(states.some(item => item.status === 'downloading'));
 });

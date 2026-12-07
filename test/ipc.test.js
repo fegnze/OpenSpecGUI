@@ -30,12 +30,18 @@ test('IPC 只注册白名单操作并校验项目和文档输入', async functio
         });
 
         assert.deepEqual(Array.from(handlers.keys()).sort(), [
+            'app-update:check', 'app-update:download', 'app-update:install', 'app-update:state',
             'attachments:list', 'attachments:read', 'changes:commit-archive', 'changes:discard-archive', 'changes:prepare-archive',
             'clipboard:write', 'documents:read', 'initiatives:load', 'initiatives:read-artifact',
             'projects:add', 'projects:list', 'projects:relink',
             'projects:remove', 'projects:scan', 'projects:select', 'workspace:check-updates',
             'workspace:load', 'workspace:refresh'
         ]);
+
+        // 应用更新通道只接受主窗口发起的调用。
+        ['app-update:state', 'app-update:check', 'app-update:download', 'app-update:install'].forEach(function (channel) {
+            assert.throws(function () { handlers.get(channel)({}, {}); }, /IPC 调用来源无效/, channel);
+        });
 
         var addResult = await handlers.get('projects:add')({}, { path: fixture.root });
         assert.equal(addResult.canceled, false);

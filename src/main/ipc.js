@@ -216,6 +216,29 @@ function registerIpc(options) {
         }
     }
 
+    // 应用更新：侧边栏按钮通过这些通道检查、下载和安装；更新控制器在 registerIpc 之后才创建，所以按需取得。
+    function currentUpdates() { return options.appUpdates ? options.appUpdates() : null; }
+    function updateState() {
+        var updates = currentUpdates();
+        return updates ? updates.getState() : { status: 'unsupported', currentVersion: options.appVersion || '' };
+    }
+    ipcMain.handle('app-update:state', function (event, request) {
+        assertTrustedRenderer(event);
+        requestObject(request, [], '更新状态请求');
+        return updateState();
+    });
+    ['check', 'download', 'install'].forEach(function (action) {
+        ipcMain.handle('app-update:' + action, function (event, request) {
+            assertTrustedRenderer(event);
+            requestObject(request, [], '更新操作请求');
+            var updates = currentUpdates();
+            if (!updates) { return updateState(); }
+            if (action === 'check') { return updates.checkNow(); }
+            if (action === 'download') { return updates.downloadNow(); }
+            return updates.installFromButton();
+        });
+    });
+
     if (options.promptCapabilities) {
         var promptCapabilities = options.promptCapabilities;
         ipcMain.handle('prompt-capabilities:list', function (event, request) {

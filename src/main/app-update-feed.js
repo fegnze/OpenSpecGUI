@@ -106,8 +106,12 @@ async function inspectBundle(zip, release) {
 }
 
 /** 下载到独占目录内的文件。仅将已经校验的本地副本交给 Squirrel。 */
-async function stageRelease({ fetch, release, directory, inspect = inspectBundle }) {
+async function stageRelease({ fetch, release, directory, inspect = inspectBundle, onProgress = () => {} }) {
+    // 进度回调只用于界面提示，回调出错不影响更新。
+    const report = event => { try { onProgress(event); } catch { /* 忽略界面错误 */ } };
     const response = await getResponse(fetch, release.url, 15 * 60 * 1000);
+    const length = Number(response.headers && response.headers.get && response.headers.get('content-length'));
+    const total = Number.isFinite(length) && length > 0 ? length : null;
     const zip = path.join(directory, 'update.zip');
     const hash = crypto.createHash('sha256');
     let size = 0;
@@ -116,10 +120,12 @@ async function stageRelease({ fetch, release, directory, inspect = inspectBundle
             size += part.length;
             if (size > 1024 * 1024 * 1024) { return done(new Error('更新包超过大小限制。')); }
             hash.update(part);
+            report({ phase: 'download', received: size, total });
             done(null, part);
         }
     });
     await pipeline(response.body, measure, fs.createWriteStream(zip, { mode: 0o600, flags: 'wx' }));
+    report({ phase: 'verify' });
     if (!size || hash.digest('hex') !== release.sha256) { throw new Error('更新包的 SHA-256 摘要与发布记录不匹配。'); }
     await inspect(zip, release);
     // Electron 43 内置 Squirrel 的文件 URL 读取单条更新对象。远端索引使用标准 RELEASES.json。
