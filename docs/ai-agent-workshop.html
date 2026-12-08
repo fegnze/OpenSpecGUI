@@ -1,0 +1,485 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI & Agent 研讨会：现状、整合与规范</title>
+<style>
+:root { color-scheme: light dark;
+  --bg: light-dark(#fafaf8, #14171a); --surface: light-dark(#ffffff, #1b1f23); --muted-bg: light-dark(#f0f2f0, #232a2e);
+  --ink: light-dark(#1d2327, #e6eaec); --muted: light-dark(#5d686d, #9aa7ad); --line: light-dark(#dde2e0, #2f393e);
+  --blue: light-dark(#2056b3, #91b5ff); --blue-soft: light-dark(#e5ecfb, #1c2c4a);
+  --green: light-dark(#08735f, #56d9b7); --green-soft: light-dark(#dcefe9, #17382f);
+  --amber: light-dark(#8a5a00, #f0c36a); --amber-soft: light-dark(#fbf0d6, #3a2f14);
+  --red: light-dark(#a5322a, #ff9c93); --red-soft: light-dark(#fbe6e3, #3d1d1a); }
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 24px; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.75 -apple-system, "PingFang SC", "Helvetica Neue", "Noto Sans SC", sans-serif; }
+.layout { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 56px; max-width: 1180px; margin: 0 auto; padding: 0 28px; }
+nav { position: sticky; top: 0; align-self: start; height: 100vh; padding: 40px 0; overflow: auto; }
+nav .brand { font-weight: 700; font-size: 15px; margin-bottom: 18px; }
+nav a { display: block; padding: 5px 10px; margin-left: -10px; border-radius: 6px; color: var(--muted); text-decoration: none; font-size: 14px; line-height: 1.5; }
+nav a:hover { color: var(--ink); background: var(--muted-bg); }
+nav a.on { color: var(--blue); background: var(--blue-soft); }
+main { padding: 56px 0 96px; min-width: 0; }
+header.hero { padding-bottom: 20px; border-bottom: 1px solid var(--line); margin-bottom: 0; }
+header.hero .lead { margin-bottom: 0; }
+header.hero + section { padding-top: 28px; }
+.eyebrow { color: var(--blue); font-weight: 600; font-size: 14px; letter-spacing: .04em; }
+h1 { font-size: 38px; line-height: 1.25; margin: 8px 0 16px; letter-spacing: -.01em; }
+.lead { font-size: 19px; color: var(--muted); max-width: 46em; }
+.meta { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
+.chip { font-size: 13px; padding: 2px 10px; border-radius: 999px; background: var(--muted-bg); color: var(--muted); border: 1px solid var(--line); }
+section { padding-top: 48px; }
+h2 { font-size: 26px; line-height: 1.35; margin: 0 0 14px; }
+h2 .no { color: var(--blue); font-variant-numeric: tabular-nums; margin-right: 10px; }
+h3 { font-size: 18px; margin: 28px 0 8px; }
+p { margin: 10px 0; }
+ul, ol { padding-left: 1.4em; margin: 10px 0; } li { margin: 4px 0; }
+code { font: 13.5px/1.5 ui-monospace, "SF Mono", Menlo, monospace; background: var(--muted-bg); border: 1px solid var(--line); padding: 1px 6px; border-radius: 5px; }
+pre { background: var(--muted-bg); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; overflow: auto; margin: 14px 0; }
+pre code { background: none; border: 0; padding: 0; font-size: 13px; line-height: 1.65; }
+table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 15px; }
+th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--muted); font-weight: 600; font-size: 13px; background: var(--muted-bg); }
+.table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.table-wrap table { margin: 0; } .table-wrap tr:last-child td { border-bottom: 0; }
+.callout { border: 1px solid var(--line); border-left: 4px solid var(--blue); background: var(--surface); border-radius: 8px; padding: 12px 16px; margin: 18px 0; }
+.callout.warn { border-left-color: var(--amber); } .callout.ok { border-left-color: var(--green); }
+.callout strong:first-child { display: block; margin-bottom: 2px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin: 18px 0; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; }
+.grid.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 700px) { .grid.two { grid-template-columns: 1fr; } }
+.card h3 { margin: 0 0 6px; font-size: 16px; } .card p { margin: 6px 0 0; color: var(--muted); font-size: 15px; line-height: 1.65; }
+.pill { display: inline-block; font-size: 12.5px; font-weight: 600; padding: 1px 9px; border-radius: 999px; white-space: nowrap; }
+.p-green { background: var(--green-soft); color: var(--green); } .p-blue { background: var(--blue-soft); color: var(--blue); }
+.p-amber { background: var(--amber-soft); color: var(--amber); } .p-red { background: var(--red-soft); color: var(--red); } .p-gray { background: var(--muted-bg); color: var(--muted); }
+figure { margin: 22px 0; } figure svg { width: 100%; height: auto; display: block; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
+figcaption { color: var(--muted); font-size: 14px; margin-top: 8px; }
+svg text { font-family: -apple-system, "PingFang SC", sans-serif; fill: var(--ink); }
+svg .s { fill: var(--muted); } svg .box { fill: var(--surface); stroke: var(--line); stroke-width: 1.5; }
+svg .b { fill: var(--blue-soft); stroke: var(--blue); stroke-width: 1.5; } svg .g { fill: var(--green-soft); stroke: var(--green); stroke-width: 1.5; }
+svg .a { fill: var(--amber-soft); stroke: var(--amber); stroke-width: 1.5; } svg .m { fill: var(--muted-bg); stroke: var(--line); stroke-width: 1.5; }
+svg .ln { stroke: var(--muted); stroke-width: 1.6; fill: none; } svg .arrow { fill: var(--muted); }
+.steps { counter-reset: s; list-style: none; padding: 0; margin: 16px 0; }
+.steps li { counter-increment: s; position: relative; padding: 4px 0 14px 46px; margin: 0; }
+.steps li::before { content: counter(s); position: absolute; left: 0; top: 2px; width: 30px; height: 30px; border-radius: 50%; background: var(--blue-soft); color: var(--blue); font-weight: 700; display: grid; place-items: center; font-size: 14px; }
+footer { margin-top: 64px; padding-top: 20px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; }
+@media (max-width: 900px) { .layout { grid-template-columns: 1fr; gap: 0; } nav { display: none; } h1 { font-size: 30px; } }
+@media print { nav { display: none; } .layout { grid-template-columns: 1fr; } section { break-inside: avoid-page; } }
+
+#save-notice { position: fixed; right: 16px; bottom: 16px; max-width: 360px; background: var(--red-soft); color: var(--red); border: 1px solid var(--red); border-radius: 10px; padding: 10px 14px; font-size: 13px; line-height: 1.6; z-index: 10; }
+#save-notice[hidden] { display: none; }
+[contenteditable] { outline: none; }
+[contenteditable]:empty::before { content: attr(data-ph); color: var(--muted); }
+th[contenteditable]:focus, td[contenteditable]:focus { box-shadow: inset 0 0 0 2px var(--blue); }
+span.ed:focus, code.ed:focus { box-shadow: 0 0 0 2px var(--blue); border-radius: 4px; }
+#levels th:nth-child(1), #levels td:nth-child(1) { white-space: nowrap; }
+#levels th:nth-child(3), #levels td:nth-child(3), #levels th:nth-child(4), #levels td:nth-child(4) { min-width: 8.5em; }
+p.download { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; background: var(--blue-soft); border: 1px solid var(--line); border-radius: 10px; padding: 8px 14px; margin: 6px 0 14px; }
+p.download a { color: var(--blue); font-weight: 600; text-decoration: none; padding: 2px 10px; border-radius: 6px; border: 1px solid var(--blue); background: var(--surface); }
+p.download a:hover { background: var(--blue); color: var(--surface); }
+p.download .sep { color: var(--muted); }
+td.todo, .todo-inline { outline: none; min-width: 4em; }
+td.todo:empty::before, .todo-inline:empty::before { content: attr(data-ph); color: var(--muted); }
+td.todo:focus { box-shadow: inset 0 0 0 2px var(--blue); }
+.todo-inline { display: inline-block; padding: 0 6px; border-radius: 6px; }
+.todo-inline:focus { box-shadow: 0 0 0 2px var(--blue); }
+.todo-inline { display: inline-block; padding: 0 10px; border-radius: 6px; font-weight: 600; }
+.add-row { font: inherit; font-size: 14px; color: var(--blue); background: none; border: 1px dashed var(--line); border-radius: 8px; padding: 6px 14px; cursor: pointer; margin: -4px 0 8px; }
+.add-row:hover { background: var(--blue-soft); }
+.layers { display: grid; gap: 10px; margin: 18px 0; }
+.layer { display: grid; grid-template-columns: 190px minmax(0,1fr) 110px; gap: 14px; align-items: center; background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--muted); border-radius: 10px; padding: 12px 16px; }
+.layer.invest { border-left-color: var(--green); background: var(--green-soft); } .layer.base { border-left-color: var(--blue); background: var(--blue-soft); }
+.layer b { color: var(--ink); } .layer span.t { text-align: right; font-size: 13px; font-weight: 600; color: var(--muted); }
+.flow { display: grid; grid-template-columns: repeat(5, minmax(0,1fr)); gap: 10px; margin: 18px 0; }
+.flow div { background: var(--blue-soft); border: 1px solid var(--line); border-radius: 10px; padding: 12px; text-align: center; position: relative; }
+.flow div:last-child { background: var(--green-soft); } .flow b { display: block; font-size: 17px; margin-bottom: 4px; }
+.flow div:not(:last-child)::after { content: "→"; position: absolute; right: -14px; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: 18px; z-index: 1; }
+.flow span { font-size: 13.5px; color: var(--muted); }
+@media (max-width: 900px) { .flow { grid-template-columns: 1fr; } .flow div::after { display: none; } .layer { grid-template-columns: 1fr; } .layer span.t { text-align: left; } }
+</style>
+</head>
+<body>
+<div class="layout">
+<nav aria-label="目录">
+  <div class="brand">AI &amp; Agent 研讨会</div>
+  <a href="#intro">会议说明</a><a href="#status">1 现状</a><a href="#integration">2 整合：能力模型</a>
+  <a href="#rules">3 规范驱动开发</a><a href="#vertical">4 垂直渗透</a><a href="#decide">5 决策</a><a href="#appendix">附录</a>
+</nav>
+<main>
+<header class="hero" id="intro">
+  <div class="eyebrow">研讨会材料 · 方案与落地评估</div>
+  <h1>AI &amp; Agent 在业务开发中的使用现状、整合与规范</h1>
+  <p class="lead">本次研讨要回答三个问题：大家目前使用 AI 和 Agent 的程度如何；团队的 Agent 能力怎样拉平、怎样统一；AI 和 Agent 在业务开发里往哪些环节深入，先做什么。</p>
+</header>
+
+<section>
+  <h2>会议说明</h2>
+  <div class="grid">
+    <div class="card"><h3>① 对齐现状</h3><p>大家使用 AI 和 Agent 的程度：用了哪些工具，用在业务开发的哪些环节，成员之间差距有多大，卡在成本、质量、协作还是安全。</p></div>
+    <div class="card"><h3>② 定整合与规范的做法</h3><p>整合：用 Agent Workbench 的能力模型把团队的 Agent 能力拉平、统一，怎么落地；规范：规范驱动开发作为团队内部标准，如何落地。</p></div>
+    <div class="card"><h3>③ 选垂直渗透试点</h3><p>在各业务环节里确定先做哪几个，明确负责人。</p></div>
+  </div>
+  <div class="table-wrap"><table>
+    <tr><th>#</th><th>环节</th><th>时长</th><th>要产出的结论</th></tr>
+    <tr><td>1</td><td>现状盘点（第 1 节）</td><td>15 分钟</td><td>共识的现状清单；会前已填表，会上只讨论差异</td></tr>
+    <tr><td>2</td><td>整合：能力模型（第 2 节）</td><td>15 分钟</td><td>能力如何拉平、如何统一</td></tr>
+    <tr><td>3</td><td>规范驱动开发（第 3 节）</td><td>10 分钟</td><td>标准如何落地</td></tr>
+    <tr><td>4</td><td>垂直渗透（第 4 节）</td><td>40 分钟</td><td>各环节渗透度判断；确定先做什么</td></tr>
+    <tr><td>5</td><td>决策（第 5 节）</td><td>10 分钟</td><td>各项决策的结论</td></tr>
+  </table></div>
+</section>
+
+<section id="status">
+  <h2><span class="no">1</span>现状</h2>
+  <h3>1.1 常用 Agent 盘点</h3>
+  <div class="table-wrap"><table>
+    <tr><th>Agent</th><th>使用人数</th><th>使用频率</th><th>主要问题</th></tr>
+    <tr><td>Codex</td><td class="todo" contenteditable="true" data-ph="待填"></td><td class="todo" contenteditable="true" data-ph="待填"></td><td>桌面端可用：内置浏览器、第三方 CLI 无头浏览器、computer use，可操作前端和电脑上的各类内容。游戏未接入面向 Agent 的接口，只能靠截图识别当前步骤，耗时较长</td></tr>
+    <tr><td>Claude Code</td><td class="todo" contenteditable="true" data-ph="待填"></td><td class="todo" contenteditable="true" data-ph="待填"></td><td>桌面端团队未采购，且容易封号，用不了</td></tr>
+    <tr><td>DeepSeek Harness</td><td class="todo" contenteditable="true" data-ph="待填"></td><td class="todo" contenteditable="true" data-ph="待填"></td><td>桌面端可用，能力同 Codex（内置浏览器、无头浏览器、computer use），同样只能靠截图识别步骤，耗时较长</td></tr>
+  </table></div>
+
+  <h3>1.2 现在的使用方式与已有积累</h3>
+  <div class="grid">
+    <div class="card"><h3>各人各配</h3><p>成员各自安装 Agent，各自配置规则、Skill、MCP 和命令行工具，同一件事在不同宿主、不同机器上的做法不一样。</p></div>
+    <div class="card"><h3>能力放在仓库里</h3><p>WorldTourCasino 仓库内有 15 个项目 Skill（卡片赛季更新、活动创建、飞书文档、分支归档、提交、代码评审等），配套规则文档和脚本也放在仓库里，随分支走。</p></div>
+    <div class="card"><h3>规范驱动开发已是日常</h3><p>OpenSpec 已在使用：13 份正式规范，33 个已归档变更，另有 8 个进行中。</p></div>
+  </div>
+
+  <h3>1.3 使用中暴露的问题</h3>
+  <div class="table-wrap"><table>
+    <tr><th>问题</th><th>表现</th><th>后果</th></tr>
+    <tr><td>配置散落、版本不一</td><td>同一能力在三个宿主里的安装位置和写法各不相同，各人自己装自己配。OpenSpec 从 1.8 升到 2.0 后没有同步给所有人；Skill 更新后没放进公共仓库，别人用的还是旧版本</td><td>出了问题无从对比，换一台机器要重新配</td></tr>
+    <tr><td>能力与仓库绑死</td><td>提交 Skill、规则文档、脚本在仓库里有多份副本，随分支各有各的版本。提交、Code Review、写文档的 Skill 只绑定前端工程，资源仓库、Web 端仓库、OpenSpecGUI 仓库等本可共用</td><td>规则分叉，改一处要改多处</td></tr>
+    <tr><td>用法差距大</td><td>各人对工具的使用场景和深度差异大；个人自己写的 Skill 和工具多数只有自己在用，没有共享；有成员认为提交提案没有意义，没提交或把提案清掉</td><td>团队整体产出被最低的用法拖住，经验无法复用</td></tr>
+    <tr><td>渗透率不足</td><td>OpenSpec 接入前端后只累计约 100 多个提案，主要由少数人产生。业务层成型的使用场景很少：除活动创建、赛季更新外，没有完整的业务使用场景</td><td>价值停留在个人效率，没有转化为团队的业务能力</td></tr>
+    <tr><td>没有统一的验收标准</td><td>Agent 说「已完成」，配置是否真的写对、MCP 能否调通、授权是否生效，只能靠人逐台去看</td><td>问题要用到才发现</td></tr>
+    <tr><td>凭据与授权难分发</td><td>团队令牌、OAuth 客户端不能入库，个人授权要各自完成</td><td>上手门槛高，容易出现授权缺失</td></tr>
+  </table></div>
+  <h3>1.4 大家常用的其他 Agent、Skill、MCP 与工具</h3>
+  <div class="table-wrap"><table id="others">
+    <tr><th>Agent</th><th>Skill</th><th>MCP</th><th>Tools</th><th>其他</th></tr>
+    <tr><td>字节 Trae（Agent 模式）</td><td>赛季更新</td><td>测试服 MCP（后端）</td><td>换皮前资源清理工具（多次换皮会产生大量资源冗余）</td><td>WorkBuddy、iFlow、OpenClaw：无人使用</td></tr>
+    <tr><td>Trae 使用较少：不能接入自定义模型，排队慢，第三方接入的模型来源不可靠</td><td>活动创建（给活动名、资源名，选 DIY 块，按需求生成代码）</td><td>关卡生成 MCP（云超自用；生成基础版本，再配合创建关卡 Skill 继续开发）</td><td>数值热更 Agent（张倩开发，走 AI，有简报）</td><td class="todo" contenteditable="true" data-ph="待填"></td></tr>
+    <tr><td class="todo" contenteditable="true" data-ph="待填"></td><td>创建关卡（云超：把创建关卡的整套流程封装成一个 Skill）</td><td class="todo" contenteditable="true" data-ph="待填"></td><td>状态监控</td><td class="todo" contenteditable="true" data-ph="待填"></td></tr>
+    <tr><td class="todo" contenteditable="true" data-ph="待填"></td><td>提交、Code Review、写文档（绑定前端工程，未在其他仓库共享）</td><td class="todo" contenteditable="true" data-ph="待填"></td><td>数据监控工具（云超）</td><td class="todo" contenteditable="true" data-ph="待填"></td></tr>
+    <tr><td class="todo" contenteditable="true" data-ph="待填"></td><td>发版分支合并与资源处理（逐字稿不清晰，待确认）</td><td class="todo" contenteditable="true" data-ph="待填"></td><td class="todo" contenteditable="true" data-ph="待填"></td><td class="todo" contenteditable="true" data-ph="待填"></td></tr>
+    <tr><td class="todo" contenteditable="true" data-ph="待填"></td><td>写文档、画流程图</td><td class="todo" contenteditable="true" data-ph="待填"></td><td class="todo" contenteditable="true" data-ph="待填"></td><td class="todo" contenteditable="true" data-ph="待填"></td></tr>
+  </table></div>
+  <button type="button" id="add-row" class="add-row">＋ 增加一行</button>
+</section>
+
+<section id="integration">
+  <h2><span class="no">2</span>整合：能力模型（Agent Workbench）</h2>
+  <p>整合的做法是把团队约定的东西抽象成「能力」，由 Agent Workbench 统一定义、分发和验收。Agent Workbench 是团队自建的桌面应用，不替 Agent 干活，只管两件事：能力该是什么样；每台机器、每个 Agent 上有没有达到。</p>
+  <p class="download">下载 Agent Workbench <span id="dl-ver">0.9.35</span>：<a id="dl-arm64" href="https://ali-slots-res.me2zengame.com:8445/agent-workbench/darwin/arm64/agent-workbench-0.9.35-darwin-arm64.zip">Apple 芯片（arm64）</a><span class="sep">·</span><a id="dl-x64" href="https://ali-slots-res.me2zengame.com:8445/agent-workbench/darwin/x64/agent-workbench-0.9.35-darwin-x64.zip">Intel（x64）</a></p>
+
+  <h3>2.1 能力是什么</h3>
+  <p>一项能力由三部分组成：<b>目标状态</b>（装好之后应该是什么样）、<b>验证标准</b>（怎么证明达到了）、<b>提示词</b>（接入、升级、解除三份，交给 Agent 照着做）。能力自成整体：脚本、规则、参考文档、凭据都随能力一起走，不依赖业务仓库里的副本。</p>
+  <div class="grid">
+    <div class="card"><h3>四种类型</h3><p>Skill（工作流）、MCP（外部工具服务）、Tool（命令行工具及其官方 Skills）、规则（写进宿主上下文的基础规范）。</p></div>
+    <div class="card"><h3>三种强度</h3><p>常驻：写进宿主的上下文文档，始终生效。按需：对照「何时使用」判断。强制：由宿主 Hook 触发。</p></div>
+    <div class="card"><h3>作用范围</h3><p>通用，或绑定某个仓库。绑定仓库的能力只在对应项目生效，其他项目显示「无需接入」。</p></div>
+  </div>
+  <div class="table-wrap"><table>
+    <tr><th>当前随包的 10 项能力</th><th>类型</th><th>范围</th></tr>
+    <tr><td>Agent Workbench 本机接入、可移植的路径</td><td>规则</td><td>通用</td></tr>
+    <tr><td>使用 OpenSpec 进行规范驱动开发、归档前同步规范</td><td>规则</td><td>WTC</td></tr>
+    <tr><td>WTC 提交与推送、飞书缺陷 Agent、WTC Agent 建号</td><td>Skill</td><td>WTC</td></tr>
+    <tr><td>CV 测试一服 MCP</td><td>MCP</td><td>WTC</td></tr>
+    <tr><td>飞书文档、Google Drive</td><td>Tool</td><td>通用</td></tr>
+  </table></div>
+
+  <h3>2.2 一项能力怎么流转</h3>
+  <p>声明 → 分发 → 执行 → 记录 → 验收，五步闭环：</p>
+  <div class="flow">
+    <div><b>声明</b><span>能力要达到的状态与验证标准</span></div>
+    <div><b>分发</b><span>带版本和摘要的提示词</span></div>
+    <div><b>执行</b><span>各宿主的 Agent 按提示词完成</span></div>
+    <div><b>记录</b><span>Agent 按固定格式汇报</span></div>
+    <div><b>验收</b><span>只读检查 + 版本摘要比对</span></div>
+  </div>
+  <div class="grid">
+    <div class="card"><h3>工作台分发，Agent 执行</h3><p>不让工作台去适配每个宿主，宿主升级时不用改工作台。一份团队能力，三个宿主都有。</p></div>
+    <div class="card"><h3>版本门</h3><p>每份提示词开头先核对版本和内容摘要，对不上就停下，避免拿着旧提示词改新机器。</p></div>
+    <div class="card"><h3>验收只看结果</h3><p>不绑定达成方式，只要目标状态达成，状态就是已接入。</p></div>
+  </div>
+  <p>成员使用时，在工作台点一下「一键接入 / 升级」，把提示词交给任意一个 Agent，它会检测本机有哪些宿主，逐个完成接入或升级，最后汇总结果。</p>
+
+  <h3>2.3 状态怎么判定</h3>
+  <div class="table-wrap"><table>
+    <tr><th>状态</th><th>含义</th><th>典型原因</th></tr>
+    <tr><td><span class="pill p-gray">未接入</span></td><td>没有记录，或记录为解除</td><td>从未接入；已解除</td></tr>
+    <tr><td><span class="pill p-green">已接入</span></td><td>记录有效，检查全部通过，内容是最新的</td><td></td></tr>
+    <tr><td><span class="pill p-amber">待升级</span></td><td>记录对应较早的版本或内容</td><td>能力版本更新；版本相同但内容摘要变了</td></tr>
+    <tr><td><span class="pill p-red">未达成</span></td><td>Agent 如实汇报没做完，或检查未通过</td><td>等待授权；当前分支缺少仓库迁移</td></tr>
+    <tr><td><span class="pill p-red">异常</span></td><td>记录与实际对不上</td><td>区块被手动删了；工作树里重新出现已移除的文件</td></tr>
+    <tr><td><span class="pill p-gray">无需接入</span></td><td>当前项目不在能力的作用范围内</td><td>绑定仓库的能力在其他项目</td></tr>
+  </table></div>
+  <p>验收不信任 Agent 的自述：工作台用只读检查交叉验证（上下文区块是否存在且版本一致、文件是否存在、命令版本、仓库的主分支与当前分支状态），并比较记录里的内容摘要与当前摘要。</p>
+
+  <h3>2.4 已验证与未验证</h3>
+  <div class="table-wrap"><table>
+    <tr><th>项目</th><th>状态</th><th>依据</th></tr>
+    <tr><td>三个宿主的接入与升级</td><td><span class="pill p-green">已验证</span></td><td>第二台设备上 27 个「能力 × 宿主」状态全部为已接入</td></tr>
+    <tr><td>应用自身的整包升级</td><td><span class="pill p-green">已验证</span></td><td>0.9.33 升级到 0.9.34，项目、授权与能力状态均保持不变</td></tr>
+    <tr><td>能力与仓库解耦</td><td><span class="pill p-green">已验证</span></td><td>OpenSpec 基线、提交能力的仓库迁移已在主分支完成一次</td></tr>
+    <tr><td>调用型验收（MCP 真实调用等）</td><td><span class="pill p-amber">未验证</span></td><td>现在只检查文件、版本与仓库状态，调用结果靠 Agent 汇报</td></tr>
+    <tr><td>多成员、多业务环节的效果</td><td><span class="pill p-amber">未验证</span></td><td>目前主要由一名成员维护和验证，缺使用度量</td></tr>
+    <tr><td>多测试环境（二服、三服、模拟服、高性能服）</td><td><span class="pill p-amber">未验证</span></td><td>目前只有 CV 测试一服的 MCP</td></tr>
+  </table></div>
+</section>
+
+<section id="rules">
+  <h2><span class="no">3</span>规范驱动开发</h2>
+  <p><b>将「规范驱动开发」提升为研发团队内部标准； OpenSpec 作为「规范驱动开发」的默认套件。</b>凡是改变行为、契约或流程的修改，必须先有提案和规范增量，再实施、验收、归档，最后合入正式规范。</p>
+
+  <h3>3.1 标准流程</h3>
+  <p>严格按 OpenSpec 官方流转：</p>
+  <div class="flow">
+    <div><b>explore</b><span>探索想法与问题，澄清需求（可选）</span></div>
+    <div><b>propose</b><span>一次产出 proposal、specs、design、tasks</span></div>
+    <div><b>apply</b><span>按 tasks 逐项实施，勾选完成情况</span></div>
+    <div><b>verify</b><span>对照变更核对代码（可选）</span></div>
+    <div><b>archive</b><span>增量规范合入 specs，变更移入归档</span></div>
+  </div>
+  <div class="table-wrap"><table>
+    <tr><th>官方入口</th><th>用途</th></tr>
+    <tr><td><code>openspec-explore</code></td><td>动手之前先想清楚要做什么，不产出工件</td></tr>
+    <tr><td><code>openspec-propose</code></td><td>描述要做什么，一步生成完整的变更计划</td></tr>
+    <tr><td><code>openspec-update-change</code></td><td>计划变了，修订已有变更的工件并保持一致</td></tr>
+    <tr><td><code>openspec-apply-change</code></td><td>实施变更的任务</td></tr>
+    <tr><td><code>openspec-sync-specs</code></td><td>归档前把增量规范同步到正式规范，变更保持打开</td></tr>
+    <tr><td><code>openspec-archive-change</code></td><td>完成并归档变更</td></tr>
+  </table></div>
+  <p>团队要求：提案必须提交，并且必须归档，只有归档才会把增量规范合入正式规范；归档前必须先同步增量规范并通过严格校验。</p>
+
+  <h3>3.2 适用范围：必须走的情形</h3>
+  <div class="table-wrap"><table>
+    <tr><th>命中任一，必须走（不得跳过）</th><th>常见例子</th></tr>
+    <tr><td>新增能力，或有意改变已有行为及验收标准</td><td>新的授权流程、调整用户可用范围、改动审批或状态流转</td></tr>
+    <tr><td>改变其他人或系统依赖的正式契约</td><td>API、数据格式、共享组件约定、项目规范、构建或发布流程</td></tr>
+    <tr><td>需要管理跨模块迁移或交付风险</td><td>数据迁移、兼容性切换、分阶段发布，以及需要明确回滚条件的变更</td></tr>
+    <tr><td>工作已属于活跃变更，或项目明确要求</td><td>完成某个变更的任务和验收，维护团队的 OpenSpec 治理规则</td></tr>
+  </table></div>
+  <p>仅当目标明确、影响局部、可直接验证，并且保持既有行为和契约时，才可以直接修改，例如修正错别字、调整纯展示对齐、局部整理实现、补测。实施中发现范围扩大，命中任一必走条件时，必须先转入对应变更，再继续修改。</p>
+
+  <h3>3.3 默认套件与版本</h3>
+  <ul>
+    <li>默认套件是 OpenSpec，团队基线为 2.2.0。CLI 和官方 Skills 统一安装在本机全局，由 Agent Workbench 的能力「使用 OpenSpec 进行规范驱动开发」对齐，所有成员、所有宿主使用同一版本。</li>
+    <li>项目不得在依赖清单里锁定自己的 OpenSpec 版本，也不提交官方生成的 Skills 或命令。项目自写的治理脚本、测试和规范保留。</li>
+    <li>基线升级由维护者统一发起，成员收到「待升级」后，复制升级提示词交给 Agent，不得停留在旧版本。</li>
+  </ul>
+</section>
+
+<section id="vertical">
+  <h2><span class="no">4</span>垂直渗透</h2>
+  <h3>4.1 垂直渗透是什么：四层结构</h3>
+  <div class="layers">
+    <div class="layer invest"><b>④ 业务数据与环境</b><span>测试服、模拟服、高性能服的管理接口（MCP）；业务数据面</span><span class="t">团队投入</span></div>
+    <div class="layer invest"><b>③ 业务垂直能力</b><span>建号、缺陷处理、活动创建、赛季更新……绑定具体业务仓库</span><span class="t">团队投入</span></div>
+    <div class="layer base"><b>② 团队基线</b><span>规范驱动开发、提交规则、可移植路径、文档与云盘工具</span><span class="t">团队共用</span></div>
+    <div class="layer"><b>① 宿主与模型</b><span>Codex、Claude Code、DeepSeek Harness；成员也可以自选插件</span><span class="t">通用，不开发</span></div>
+  </div>
+  <p>越往上越贴业务，价值越高，也越难被复制。宿主和模型是通用的，团队不需要在这一层投入开发；渗透的深度，主要取决于第 ③④ 层：把业务知识和业务环境变成 Agent 能直接使用的能力。仓库里已有的 Skill 多数属于第 ③ 层，目前分散在各个仓库和各人手里。</p>
+
+  <h3>4.2 档位定义</h3>
+  <div class="table-wrap"><table>
+    <tr><th>档位</th><th>含义</th><th>典型表现</th></tr>
+    <tr><td>L0</td><td>未使用</td><td>该环节没有 AI/Agent 参与</td></tr>
+    <tr><td>L1</td><td>个人零散使用</td><td>个别人自己用，没有共识和沉淀</td></tr>
+    <tr><td>L2</td><td>团队有统一入口与规范</td><td>有共用的工具、规则，质量可预期</td></tr>
+    <tr><td>L3</td><td>有业务专属能力</td><td>能力里带着业务知识、业务数据和环境（如专属 Skill、测试服 MCP）</td></tr>
+    <tr><td>L4</td><td>流程闭环</td><td>自动触发、结果可验收、有度量，能持续改进</td></tr>
+  </table></div>
+
+  <h3>4.3 各业务环节处在哪一档</h3>
+  <div class="table-wrap"><table id="levels">
+    <tr><th>业务环节</th><th>现状依据</th><th>当前档位</th><th>目标档位</th><th>缺口与下一步</th></tr>
+    <tr><td>需求与设计</td><td>几乎没有使用。策划案审核随意、内容空泛、风格结构不统一、缺少动画与交互流程细节、存在需求冲突</td><td>L0</td><td class="todo" contenteditable="true" data-ph="待填"></td><td>策划案规范与验收模板（统一结构，如 MD 交付）；幸泽团队大概率承担，交付形式后续再定</td></tr>
+    <tr><td>功能开发</td><td>已有活动创建、赛季更新 Skill；关卡有规则和个人使用的 MCP。做法：给方案和后端接口，让 Agent 逐步实现，人工边看边改</td><td>L3（初判）</td><td>L4</td><td>业务层成型的使用场景很少：补齐工具、Skill、规则、业务专属 MCP，关卡生成目前只有个人使用</td></tr>
+    <tr><td>测试环境造数据</td><td>建号 Skill + CV 测试一服 MCP</td><td>L3（初判）</td><td class="todo" contenteditable="true" data-ph="待填"></td><td>DH、CV 其余测试环境由云超搭建，完成后接入 Agent Workbench，暂不着急</td></tr>
+    <tr><td>自动测试</td><td>目前不让 Agent 自动测试，由人手动运行验证；写测试接口，输入模拟数据验证流程</td><td>L1（初判）</td><td>L4</td><td>通用能力：自己写用例，除单元测试外还要仿真交互测试</td></tr>
+    <tr><td>提交与评审</td><td>提交有统一 Skill；评审只有高危接口规则库（敏感改动需特殊评审）</td><td>L2（初判）</td><td class="todo" contenteditable="true" data-ph="待填"></td><td>没有标准 MR 流程；代码质量、漏洞分析空白</td></tr>
+    <tr><td>缺陷处理</td><td>飞书缺陷 Agent，持续优化中</td><td>L3（初判）</td><td class="todo" contenteditable="true" data-ph="待填"></td><td>QA 与 AI 交互需要多轮来回才能对齐</td></tr>
+    <tr><td>QA 问题查询</td><td>QA 提单后需开发反复确认（例：账号等级不够，看不到活动），没有自助查询入口</td><td>L0（初判）</td><td class="todo" contenteditable="true" data-ph="待填"></td><td>独立页面入口，不做飞书群机器人；部署在打包机，先做前端，再看能否与后端入口合并</td></tr>
+    <tr><td>文档与知识</td><td>WTC Docs 集成在前端代码库内，仅前端在用，基于 MD</td><td>L2（初判）</td><td class="todo" contenteditable="true" data-ph="待填"></td><td>计划改为 HTML；幸泽团队大概率负责完整知识库，从策划案起统一入库；有现成方案优先用</td></tr>
+    <tr><td>发布与运维</td><td>数值热更 Agent（张倩开发，走 AI）、状态监控</td><td>L3（初判）</td><td class="todo" contenteditable="true" data-ph="待填"></td><td>让其他成员知道这些工具的存在</td></tr>
+  </table></div>
+  <button type="button" class="add-row" data-add-for="levels">＋ 增加一个业务环节</button>
+
+</section>
+
+<section id="decide">
+  <h2><span class="no">5</span>决策</h2>
+  <h3>5.1 会上决策的事项</h3>
+  <div class="table-wrap"><table id="decisions">
+    <tr><th>#</th><th>决策事项</th><th>结论</th></tr>
+    <tr><td>1</td><td>团队 Agent 能力的统一做法</td><td>以 Agent Workbench 的能力模型承载，后续发布下载链接供全员试用；能力新增采用开放接入还是仓库 MR 机制，视使用情况再定</td></tr>
+    <tr><td>2</td><td>规范驱动开发作为团队内部标准</td><td>OpenSpec 作为强制技术套件：新增能力、敏感或系统性修改、跨模块或有交付风险的改动必须提案并归档，无沉淀价值的极小改动除外；采用轻量方式，在现有项目上逐步积累规范</td></tr>
+    <tr><td>3</td><td>垂直渗透优先做什么</td><td>先做 QA 自助查询页面，并补齐测试环境 MCP（见 4.3）</td></tr>
+  </table></div>
+  <button type="button" class="add-row" data-add-for="decisions">＋ 增加一项决策</button>
+</section>
+
+<section id="appendix">
+  <h2>附录：当前的团队能力清单</h2>
+  <p>Agent Workbench 0.9.35，共 10 项。</p>
+  <div class="table-wrap"><table id="appendix-list">
+    <tr><th>能力</th><th>类型</th><th>版本</th><th>范围</th><th>作用</th></tr>
+    <tr><td>Agent Workbench 本机接入</td><td>规则</td><td>1.2.0</td><td>通用</td><td>写入入口并公开能力索引</td></tr>
+    <tr><td>可移植的路径</td><td>规则</td><td>2.0.0</td><td>通用</td><td>仓库文档只用相对路径</td></tr>
+    <tr><td>使用 OpenSpec 进行规范驱动开发</td><td>规则</td><td>2.1.0</td><td>WTC</td><td>团队基线 2.2.0，仓库迁移到全局基线</td></tr>
+    <tr><td>归档前同步规范</td><td>规则</td><td>2.0.0</td><td>WTC</td><td>归档前先同步增量规范</td></tr>
+    <tr><td>WTC 提交与推送</td><td>Skill</td><td>3.0.0</td><td>WTC</td><td>两批次提交推送，自带脚本与规则</td></tr>
+    <tr><td>飞书缺陷 Agent</td><td>Skill</td><td>2.0.1</td><td>WTC</td><td>接通飞书项目缺陷与代码工程</td></tr>
+    <tr><td>WTC Agent 建号</td><td>Skill</td><td>1.0.0</td><td>WTC</td><td>在测试环境建号并造高等级账号</td></tr>
+    <tr><td>CV 测试一服 MCP</td><td>MCP</td><td>2.0.0</td><td>WTC</td><td>管理测试环境数据与活动</td></tr>
+    <tr><td>飞书文档</td><td>Tool</td><td>4.0.0</td><td>通用</td><td>官方 lark-cli 与官方 Skills</td></tr>
+    <tr><td>Google Drive</td><td>Tool</td><td>3.0.0</td><td>通用</td><td>官方 gws 与官方 Skills</td></tr>
+  </table></div>
+  <button type="button" class="add-row" data-add-for="appendix-list">＋ 增加一行</button>
+  <footer>数据来源：WorldTourCasino 与 OpenSpecGUI 仓库，统计时间 2026-12-08。</footer>
+</section>
+</main>
+<div id="save-notice" hidden>当前页面环境禁用了浏览器存储，填写内容只能在本页面保留，关闭后会丢失。请用浏览器直接打开此文件。</div>
+</div>
+<script>
+(function () {
+  var KEY = 'ai-agent-workshop-v28';
+  var NAME_PREFIX = 'aws28:';
+  var others = document.getElementById('others');
+  var notice = document.getElementById('save-notice');
+  var storageOk = true;
+  var orig = new WeakMap();
+
+  /* ---------- 存取：localStorage 优先，被禁用时退回 window.name（同一标签页内刷新仍保留） ---------- */
+  function readStore() {
+    var raw = null;
+    try { raw = localStorage.getItem(KEY); } catch (e) { storageOk = false; }
+    if (!raw && String(window.name).indexOf(NAME_PREFIX) === 0) { raw = String(window.name).slice(NAME_PREFIX.length); }
+    try { var d = raw ? JSON.parse(raw) : null; if (d && d.cells && d.rows) { return d; } } catch (e) {}
+    return { cells: {}, rows: {} };
+  }
+  function writeStore(data) {
+    var raw = JSON.stringify(data);
+    try { localStorage.setItem(KEY, raw); storageOk = true; } catch (e) { storageOk = false; }
+    if (!window.name || String(window.name).indexOf(NAME_PREFIX) === 0) { window.name = NAME_PREFIX + raw; }
+    if (notice) { notice.hidden = storageOk; }
+  }
+
+  function letter(i) { return String.fromCharCode(64 + i); }
+  function coord(el) {
+    var t = el.closest('table');
+    if (!t) { return 'free:' + Array.prototype.indexOf.call(document.querySelectorAll('.todo-inline'), el); }
+    var id = t.id || 't' + Array.prototype.indexOf.call(document.querySelectorAll('table'), t);
+    var cell = el.closest('td,th');
+    return id + ':' + cell.parentNode.rowIndex + ':' + cell.cellIndex;
+  }
+  function bind(scope) {
+    Array.prototype.forEach.call(scope.querySelectorAll('[contenteditable]'), function (el) {
+      if (el._bound) { return; }
+      el._bound = true;
+      el.addEventListener('input', save);
+      el.addEventListener('blur', save);
+      if (el.closest('table')) {
+        el.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); el.blur(); } });
+        el.addEventListener('paste', function (e) {
+          e.preventDefault();
+          var t = ((e.clipboardData || window.clipboardData).getData('text/plain') || '').replace(/\s*\n\s*/g, ' ');
+          document.execCommand('insertText', false, t);
+        });
+      }
+    });
+  }
+  function markNew(row) {
+    Array.prototype.forEach.call(row.querySelectorAll('[contenteditable]'), function (el) { orig.set(el, ''); });
+  }
+  function clearCells(row, from, to) {
+    Array.prototype.forEach.call(row.cells, function (c, j) { if (j >= from && j <= to) { c.textContent = ''; } });
+  }
+  function addOtherRow() {
+    var row = others.rows[others.rows.length - 1].cloneNode(true);
+    clearCells(row, 0, row.cells.length - 1);
+    others.tBodies[0].appendChild(row); markNew(row); bind(row);
+    return row;
+  }
+  /* 其余可增行的表：4.3 业务环节、5.1 决策、附录能力清单。复制最后一行并清空内容。 */
+  var growable = ['levels', 'decisions', 'appendix-list'].map(function (id) { return { id: id, table: document.getElementById(id) }; }).filter(function (x) { return x.table; });
+  function addGenericRow(item) {
+    var t = item.table;
+    var row = t.rows[t.rows.length - 1].cloneNode(true);
+    clearCells(row, 0, row.cells.length - 1);
+    t.tBodies[0].appendChild(row); markNew(row); bind(row);
+    if (item.id === 'decisions') { row.cells[0].textContent = String(t.rows.length - 1); }
+    return row;
+  }
+  function save() {
+    var cells = {};
+    Array.prototype.forEach.call(document.querySelectorAll('[contenteditable]'), function (el) { var t = el.textContent.trim(); var o = orig.has(el) ? orig.get(el) : ''; if (t !== o.trim()) { cells[coord(el)] = t; } });
+    var rows = { others: others.rows.length - 1 };
+    growable.forEach(function (x) { rows[x.id] = x.table.rows.length - 1; });
+    writeStore({ cells: cells, rows: rows });
+  }
+
+  /* ---------- 所有表格的单元格都可修改；带样式的整格（状态标签、代码）让标签本身可编辑，保留样式 ---------- */
+  function makeEditable() {
+    Array.prototype.forEach.call(document.querySelectorAll('table td, table th'), function (cell) {
+      if (cell.hasAttribute('contenteditable')) { return; }
+      var target = cell;
+      if (cell.children.length === 1 && cell.textContent.trim() === cell.children[0].textContent.trim()) { target = cell.children[0]; }
+      target.setAttribute('contenteditable', 'true');
+      if (!target.hasAttribute('data-ph')) { target.setAttribute('data-ph', '待补充'); }
+      target.classList.add('ed');
+    });
+  }
+  makeEditable();
+
+  /* ---------- 恢复：先补齐行数，再恢复内容 ---------- */
+  var saved = readStore();
+  while (others.rows.length - 1 < saved.rows.others) { addOtherRow(); }
+  growable.forEach(function (x) { while (x.table.rows.length - 1 < (saved.rows[x.id] || 0)) { addGenericRow(x); } });
+  Array.prototype.forEach.call(document.querySelectorAll('[contenteditable]'), function (el) { if (!orig.has(el)) { orig.set(el, el.textContent); } });
+  Array.prototype.forEach.call(document.querySelectorAll('[contenteditable]'), function (el) { var k = coord(el); if (Object.prototype.hasOwnProperty.call(saved.cells, k)) { el.textContent = saved.cells[k]; } });
+  bind(document);
+  if (notice) { notice.hidden = storageOk; }
+
+  document.getElementById('add-row').addEventListener('click', function () { var r = addOtherRow(); save(); r.cells[0].focus(); });
+  growable.forEach(function (x) {
+    var btn = document.querySelector('[data-add-for="' + x.id + '"]');
+    if (btn) { btn.addEventListener('click', function () { var r = addGenericRow(x); save(); (r.cells[x.id === 'decisions' ? 1 : 0]).focus(); }); }
+  });
+  window.addEventListener('pagehide', save);
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') { save(); } });
+
+  var links = Array.prototype.slice.call(document.querySelectorAll('nav a'));
+  var sections = links.map(function (a) { return document.querySelector(a.getAttribute('href')); });
+  function update() {
+    var y = window.scrollY + 120, idx = 0;
+    sections.forEach(function (s, i) { if (s && s.offsetTop <= y) { idx = i; } });
+    links.forEach(function (a, i) { a.classList.toggle('on', i === idx); });
+  }
+  window.addEventListener('scroll', update, { passive: true }); update();
+  /* ---------- 下载链接：读取更新索引，始终指向最新版；读不到时保留页面里的默认链接 ---------- */
+  (function () {
+    var base = 'https://ali-slots-res.me2zengame.com:8445/agent-workbench/darwin';
+    var ver = document.getElementById('dl-ver');
+    ['arm64', 'x64'].forEach(function (arch) {
+      var link = document.getElementById('dl-' + arch);
+      if (!link || typeof fetch !== 'function') { return; }
+      fetch(base + '/' + arch + '/RELEASES.json', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (feed) {
+        var cur = feed && feed.releases && feed.releases.filter(function (x) { return x.version === feed.currentRelease; })[0];
+        var url = cur && cur.updateTo && cur.updateTo.url;
+        if (!url || url.indexOf(base + '/') !== 0) { return; }
+        link.href = url;
+        if (ver && cur.version) { ver.textContent = cur.version; }
+      }).catch(function () {});
+    });
+  })();
+})();
+</script>
+</body>
+</html>
