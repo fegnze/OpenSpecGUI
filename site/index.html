@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent Workbench · 团队 Agent 能力统一接入与分发</title>
+<meta name="description" content="Agent Workbench 是团队内部使用的 macOS 桌面应用：一键接入、升级团队的 Agent 能力，覆盖 Codex、Claude Code、DeepSeek Harness。">
+<link rel="icon" href="images/favicon.png">
+<style>
+:root { color-scheme: light dark;
+  --bg: light-dark(#fbfbf9, #0f1316); --surface: light-dark(#ffffff, #171c20); --soft: light-dark(#f1f4f3, #1d2328);
+  --ink: light-dark(#1b2226, #e8edef); --muted: light-dark(#5b676c, #9aa7ad); --line: light-dark(#dde3e1, #2a3338);
+  --blue: light-dark(#2056b3, #8fb4ff); --blue-fill: light-dark(#2056b3, #3b6fd1); --blue-soft: light-dark(#e5ecfb, #1b2a46);
+  --green: light-dark(#08735f, #56d9b7); --green-soft: light-dark(#dcefe9, #15332b);
+  --amber: light-dark(#8a5a00, #f0c36a); --amber-soft: light-dark(#fbf0d6, #382e14); }
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.7 -apple-system, "PingFang SC", "Helvetica Neue", "Noto Sans SC", sans-serif; -webkit-font-smoothing: antialiased; }
+a { color: var(--blue); text-decoration: none; } a:hover { text-decoration: underline; }
+.wrap { max-width: 1080px; margin: 0 auto; padding: 0 28px; }
+code, kbd { font: 13.5px/1.5 ui-monospace, "SF Mono", Menlo, monospace; background: var(--soft); border: 1px solid var(--line); padding: 1px 6px; border-radius: 5px; }
+header.top { position: sticky; top: 0; z-index: 5; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+header.top .wrap { display: flex; align-items: center; gap: 20px; height: 58px; }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 700; color: var(--ink); } .brand:hover { text-decoration: none; }
+.brand img { width: 28px; height: 28px; border-radius: 7px; }
+header.top nav { margin-left: auto; display: flex; gap: 22px; font-size: 14.5px; }
+header.top nav a { color: var(--muted); } header.top nav a:hover { color: var(--ink); text-decoration: none; }
+.btn { display: inline-flex; align-items: center; gap: 8px; font: inherit; font-weight: 600; font-size: 15px; padding: 10px 20px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; }
+.btn:hover { text-decoration: none; border-color: var(--blue); }
+.btn.primary { background: var(--blue-fill); border-color: var(--blue-fill); color: #fff; }
+.btn.primary:hover { filter: brightness(1.08); }
+.btn small { font-weight: 500; opacity: .85; font-size: 12.5px; }
+.hero { padding: 72px 0 36px; text-align: center; }
+.hero img.logo { width: 92px; height: 92px; border-radius: 22px; box-shadow: 0 10px 30px rgba(20, 50, 110, .25); }
+.hero h1 { font-size: 46px; line-height: 1.2; margin: 22px 0 14px; letter-spacing: -.015em; }
+.hero h1 em { font-style: normal; color: var(--blue); }
+.hero p.lead { font-size: 19px; color: var(--muted); max-width: 40em; margin: 0 auto; }
+.cta { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 30px; }
+.meta { margin-top: 14px; font-size: 13.5px; color: var(--muted); }
+.meta .sep { margin: 0 8px; opacity: .5; }
+.shot { margin: 38px auto 0; max-width: 1000px; border-radius: 14px; overflow: hidden; border: 1px solid var(--line); box-shadow: 0 18px 50px rgba(15, 25, 40, .18); background: var(--surface); }
+.shot img { display: block; width: 100%; height: auto; }
+section { padding: 72px 0 0; }
+section h2 { font-size: 30px; line-height: 1.3; margin: 0 0 8px; text-align: center; }
+section p.sub { text-align: center; color: var(--muted); margin: 0 auto 34px; max-width: 40em; }
+.grid { display: grid; gap: 16px; }
+.grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.grid.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 22px 24px; }
+.card h3 { margin: 0 0 8px; font-size: 17.5px; } .card p { margin: 0; color: var(--muted); font-size: 15px; line-height: 1.7; }
+.card .tag { display: inline-block; font-size: 12.5px; font-weight: 700; padding: 1px 10px; border-radius: 999px; background: var(--blue-soft); color: var(--blue); margin-bottom: 10px; }
+.steps { counter-reset: s; display: grid; gap: 14px; max-width: 760px; margin: 0 auto; padding: 0; list-style: none; }
+.steps li { counter-increment: s; position: relative; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 18px 22px 18px 64px; }
+.steps li::before { content: counter(s); position: absolute; left: 20px; top: 18px; width: 30px; height: 30px; border-radius: 50%; background: var(--blue-soft); color: var(--blue); font-weight: 700; display: grid; place-items: center; }
+.steps b { display: block; margin-bottom: 4px; } .steps span { color: var(--muted); font-size: 15px; }
+.steps pre { margin: 10px 0 0; padding: 12px 14px; background: var(--soft); border: 1px solid var(--line); border-radius: 10px; overflow-x: auto; position: relative; }
+.steps pre code { background: none; border: 0; padding: 0; font-size: 13px; }
+.steps pre code { white-space: pre-wrap; word-break: break-all; display: block; padding-right: 60px; }
+.steps li { min-width: 0; } .steps { min-width: 0; }
+.copy { position: absolute; right: 8px; top: 8px; font: inherit; font-size: 12px; padding: 2px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); cursor: pointer; }
+.copy:hover { color: var(--ink); border-color: var(--blue); }
+.table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+table { width: 100%; border-collapse: collapse; font-size: 15px; }
+th, td { text-align: left; padding: 11px 16px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { background: var(--soft); color: var(--muted); font-size: 13px; font-weight: 600; } tr:last-child td { border-bottom: 0; }
+td.n { font-weight: 600; white-space: nowrap; } td.v { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pill { display: inline-block; font-size: 12.5px; font-weight: 600; padding: 1px 9px; border-radius: 999px; white-space: nowrap; background: var(--soft); color: var(--muted); }
+.pill.rule { background: var(--blue-soft); color: var(--blue); } .pill.skill { background: var(--green-soft); color: var(--green); } .pill.mcp { background: var(--amber-soft); color: var(--amber); } .pill.tool { background: var(--soft); color: var(--ink); }
+.hosts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.hosts .card h3 { display: flex; align-items: center; justify-content: space-between; }
+.hosts .path { display: block; margin-top: 10px; font-size: 13px; color: var(--muted); }
+.notes { max-width: 760px; margin: 0 auto; display: grid; gap: 12px; }
+.note { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px 22px; }
+.note b { font-size: 16px; } .note time { color: var(--muted); font-size: 13.5px; margin-left: 10px; } .note p { margin: 6px 0 0; color: var(--muted); font-size: 15px; }
+.faq { max-width: 760px; margin: 0 auto; display: grid; gap: 10px; }
+details { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px 20px; }
+summary { cursor: pointer; font-weight: 600; } details p { margin: 10px 0 0; color: var(--muted); font-size: 15px; }
+footer { margin-top: 90px; border-top: 1px solid var(--line); padding: 30px 0 50px; color: var(--muted); font-size: 14px; }
+footer .wrap { display: flex; flex-wrap: wrap; gap: 8px 28px; justify-content: space-between; }
+@media (max-width: 860px) { .grid.three, .hosts, .grid.two { grid-template-columns: 1fr; } .hero h1 { font-size: 34px; } header.top nav { display: none; } }
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="brand" href="#top"><img src="images/icon.png" alt="">Agent Workbench</a>
+  <nav><a href="#download">下载</a><a href="#install">安装</a><a href="#how">工作方式</a><a href="#capabilities">能力</a><a href="#changelog">更新记录</a><a href="#faq">常见问题</a></nav>
+</div></header>
+
+<main id="top">
+<div class="wrap">
+  <div class="hero">
+    <img class="logo" src="images/icon.png" alt="Agent Workbench 图标">
+    <h1>团队的 <em>Agent 能力</em>，<br>一键接入，统一升级</h1>
+    <p class="lead">一个 macOS 桌面应用。把团队约定好的 Skill、MCP、命令行工具和基础规范做成可接入的能力，覆盖 Codex、Claude Code、DeepSeek Harness，并独立核验每一台机器上有没有接好。</p>
+    <div class="cta">
+      <a class="btn primary" id="dl-arm64" href="https://ali-slots-res.me2zengame.com:8445/agent-workbench/darwin/arm64/agent-workbench-0.9.35-darwin-arm64.zip">下载 Apple 芯片版 <small>arm64 · <span class="ver">0.9.35</span></small></a>
+      <a class="btn" id="dl-x64" href="https://ali-slots-res.me2zengame.com:8445/agent-workbench/darwin/x64/agent-workbench-0.9.35-darwin-x64.zip">下载 Intel 版 <small>x64 · <span class="ver">0.9.35</span></small></a>
+    </div>
+    <div class="meta">仅限团队内部使用 <span class="sep">·</span> 需要 macOS <span class="sep">·</span> 不确定芯片：左上角苹果菜单 → 关于本机</div>
+    <div class="shot"><img src="images/capabilities.jpg" alt="Agent 配置页：本机接入与能力状态" width="1600" height="1033"></div>
+  </div>
+</div>
+
+<section id="how"><div class="wrap">
+  <h2>它解决什么问题</h2>
+  <p class="sub">多个 Agent、多台机器、多个仓库，团队约定的那套东西应该只有一份，并且知道每个人到底装好没有。</p>
+  <div class="grid three">
+    <div class="card"><span class="tag">一键接入</span><h3>不用各人各配</h3><p>点「复制一键接入 / 升级提示词」，交给任意一个 Agent。它会检测本机有哪些宿主，逐个完成接入，最后给出结果表。</p></div>
+    <div class="card"><span class="tag">统一升级</span><h3>改一处，全员可见</h3><p>能力的提示词、Skill、基线版本更新后，每个人的状态会自动显示「待升级」，复制升级提示词即可，不用逐个通知。</p></div>
+    <div class="card"><span class="tag">独立核验</span><h3>Agent 说完成不算数</h3><p>工作台用只读检查交叉验证：区块是否存在、文件是否在、命令版本、仓库状态，再比较内容摘要，状态才变成「已接入」。</p></div>
+  </div>
+</div></section>
+
+<section id="download"><div class="wrap">
+  <h2>下载</h2>
+  <p class="sub">下载地址指向发布索引中的最新版本，页面会自动读取。首次安装后，之后的更新都在应用内完成。</p>
+  <div class="grid two" style="max-width:760px;margin:0 auto">
+    <div class="card"><h3>Apple 芯片（M 系列）</h3><p>arm64 · <span class="ver">0.9.35</span> · <span class="size" data-size="arm64">约 120 MB</span></p><p style="margin-top:14px"><a class="btn primary" data-dl="arm64" href="https://ali-slots-res.me2zengame.com:8445/agent-workbench/darwin/arm64/agent-workbench-0.9.35-darwin-arm64.zip">下载 arm64</a></p></div>
+    <div class="card"><h3>Intel 芯片</h3><p>x64 · <span class="ver">0.9.35</span> · <span class="size" data-size="x64">约 125 MB</span></p><p style="margin-top:14px"><a class="btn" data-dl="x64" href="https://ali-slots-res.me2zengame.com:8445/agent-workbench/darwin/x64/agent-workbench-0.9.35-darwin-x64.zip">下载 x64</a></p></div>
+  </div>
+  <p class="sub" style="margin-top:18px" id="release-line"></p>
+</div></section>
+
+<section id="install"><div class="wrap">
+  <h2>首次安装</h2>
+  <p class="sub">应用用团队的开发者证书签名，没有经过 Apple 公证，所以浏览器下载的包会被系统拦截，首次安装需要多做一步。</p>
+  <ol class="steps">
+    <li><b>解压并移动到「应用程序」</b><span>双击下载的 zip，把 <code>Agent Workbench.app</code> 拖到「应用程序」文件夹。</span></li>
+    <li><b>清除隔离属性</b><span>在终端执行一次，否则系统会提示"无法验证开发者"：</span>
+      <pre><button class="copy" type="button">复制</button><code>xattr -dr com.apple.quarantine "/Applications/Agent Workbench.app"</code></pre></li>
+    <li><b>打开应用，接入本机</b><span>进入「Agent 配置」，点「复制一键接入 / 升级提示词」，粘贴给 Codex、Claude Code 或 DeepSeek Harness 中任意一个，等它汇总结果。需要授权的能力（如飞书、Google）它会打开浏览器页面，完成后才继续。</span></li>
+    <li><b>之后的更新</b><span>应用启动时和每小时会自动检查，侧栏底部会出现「下载更新」，点击后下载、验证、重启即可，不需要再回到这里。</span></li>
+  </ol>
+</div></section>
+
+<section id="hosts"><div class="wrap">
+  <h2>支持的 Agent 宿主</h2>
+  <p class="sub">同一份团队能力，在三个宿主里都能用。</p>
+  <div class="hosts">
+    <div class="card"><h3>Codex</h3><p>写入入口区块、Skill 目录与 MCP 配置，工作台核验。</p><code class="path">~/.codex/AGENTS.md</code></div>
+    <div class="card"><h3>Claude Code</h3><p>同一份能力，按 Claude Code 的目录与配置方式接入。</p><code class="path">~/.claude/CLAUDE.md</code></div>
+    <div class="card"><h3>DeepSeek Harness</h3><p>桌面版 Agent，通过入口文档与插件使用团队能力。</p><code class="path">~/.dsh/AGENTS.md</code></div>
+  </div>
+</div></section>
+
+<section id="capabilities"><div class="wrap">
+  <h2>当前提供的能力</h2>
+  <p class="sub">共 <span id="cap-count">10</span> 项，分四类：Skill 是工作流，MCP 是外部工具服务，Tool 是命令行工具及其官方 Skills，规则是写进宿主上下文的基础规范。「WTC」表示只在 WorldTourCasino 仓库里生效。</p>
+  <div class="table-wrap"><table id="cap-table">
+    <tr><th>能力</th><th>类型</th><th>版本</th><th>范围</th><th>作用</th></tr>
+    <tr><td class="n">Agent Workbench 本机接入</td><td><span class="pill rule">规则</span></td><td class="v">1.2.0</td><td>通用</td><td>写入入口并公开能力索引</td></tr>
+    <tr><td class="n">可移植的路径</td><td><span class="pill rule">规则</span></td><td class="v">2.0.0</td><td>通用</td><td>仓库文档只用相对路径</td></tr>
+    <tr><td class="n">使用 OpenSpec 进行规范驱动开发</td><td><span class="pill rule">规则</span></td><td class="v">2.1.0</td><td>WTC</td><td>团队基线 OpenSpec 2.2.0，规范驱动开发</td></tr>
+    <tr><td class="n">归档前同步规范</td><td><span class="pill rule">规则</span></td><td class="v">2.0.0</td><td>WTC</td><td>归档前先同步增量规范</td></tr>
+    <tr><td class="n">飞书缺陷 Agent</td><td><span class="pill skill">Skill</span></td><td class="v">2.0.1</td><td>WTC</td><td>接通飞书项目缺陷与代码工程</td></tr>
+    <tr><td class="n">WTC 提交与推送</td><td><span class="pill skill">Skill</span></td><td class="v">3.0.0</td><td>WTC</td><td>两批次提交推送，自带脚本与规则</td></tr>
+    <tr><td class="n">WTC Agent 建号</td><td><span class="pill skill">Skill</span></td><td class="v">1.0.0</td><td>WTC</td><td>在测试环境建号并造高等级账号</td></tr>
+    <tr><td class="n">CV 测试一服 MCP</td><td><span class="pill mcp">MCP</span></td><td class="v">2.0.0</td><td>WTC</td><td>管理测试环境数据与活动</td></tr>
+    <tr><td class="n">飞书文档</td><td><span class="pill tool">Tool</span></td><td class="v">4.0.0</td><td>通用</td><td>官方 lark-cli 与官方 Skills</td></tr>
+    <tr><td class="n">Google Drive</td><td><span class="pill tool">Tool</span></td><td class="v">3.0.0</td><td>通用</td><td>官方 gws 与官方 Skills</td></tr>
+  </table></div>
+</div></section>
+
+<section id="changelog"><div class="wrap">
+  <h2>更新记录</h2>
+  <p class="sub">最近发布的版本说明。</p>
+  <div class="notes" id="notes">
+    <div class="note"><b>0.9.35</b><time>2026-12-07</time><p>当前项目不适用的能力显示「无需接入」，不再读取其他仓库的记录。</p></div>
+  </div>
+</div></section>
+
+<section id="faq"><div class="wrap">
+  <h2>常见问题</h2>
+  <div class="faq" style="margin-top:30px">
+    <details><summary>下载被系统拦截，提示"无法验证开发者"</summary><p>这是预期的。执行「首次安装」第 2 步的 <code>xattr</code> 命令清除隔离属性后重新打开即可。只有第一次安装需要，之后应用内更新不受影响。</p></details>
+    <details><summary>点开下载链接打不开</summary><p>下载地址在团队内网。请确认已连接公司网络或 VPN。</p></details>
+    <details><summary>接入后状态不是「已接入」</summary><p>打开「Agent 配置」，点开对应能力，各宿主的状态下方会写明原因（例如等待授权、当前分支缺少仓库迁移）。按提示处理后，重新复制升级提示词交给 Agent 即可。</p></details>
+    <details><summary>能力显示「无需接入」</summary><p>该能力只绑定了特定仓库（如 WorldTourCasino），当前项目不在它的作用范围内，不需要处理。切换到对应项目后会显示实际状态。</p></details>
+    <details><summary>能不能给团队增加新能力</summary><p>目前由维护者收录并随版本发布。新增的开放方式还在确定中，需要新能力请直接联系维护者。</p></details>
+  </div>
+</div></section>
+</main>
+
+<footer><div class="wrap">
+  <span>Agent Workbench · 团队内部使用，请勿对外分发</span>
+  <span>使用中遇到问题，请联系 Agent Workbench 维护者</span>
+</div></footer>
+
+<script>
+(function () {
+  var BASE = 'https://ali-slots-res.me2zengame.com:8445/agent-workbench/darwin';
+  function byArch(arch) { return fetch(BASE + '/' + arch + '/RELEASES.json', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }); }
+  function currentOf(feed) { return feed && feed.releases && feed.releases.filter(function (x) { return x.version === feed.currentRelease; })[0]; }
+  function setText(sel, text) { Array.prototype.forEach.call(document.querySelectorAll(sel), function (n) { n.textContent = text; }); }
+  Promise.all([byArch('arm64'), byArch('x64')]).then(function (feeds) {
+    ['arm64', 'x64'].forEach(function (arch, i) {
+      var cur = currentOf(feeds[i]); var url = cur && cur.updateTo && cur.updateTo.url;
+      if (!url || url.indexOf(BASE + '/') !== 0) { return; }
+      var ids = ['dl-' + arch]; Array.prototype.forEach.call(document.querySelectorAll('[data-dl="' + arch + '"], #dl-' + arch), function (a) { a.href = url; });
+    });
+    var a = currentOf(feeds[0]); if (!a) { return; }
+    setText('.ver', a.version);
+    var u = a.updateTo || {};
+    var line = document.getElementById('release-line');
+    if (line && u.pub_date) { line.textContent = '最新版本 ' + a.version + '，发布于 ' + new Date(u.pub_date).toLocaleDateString('zh-CN') + (u.notes ? '：' + u.notes : ''); }
+    var notes = document.getElementById('notes');
+    if (notes && u.notes) {
+      var first = notes.querySelector('.note');
+      if (first) { first.querySelector('b').textContent = a.version; first.querySelector('time').textContent = u.pub_date ? new Date(u.pub_date).toLocaleDateString('zh-CN') : ''; first.querySelector('p').textContent = u.notes; }
+    }
+  });
+  // 包大小：只读响应头，不下载文件
+  ['arm64', 'x64'].forEach(function (arch) {
+    var a = document.querySelector('[data-dl="' + arch + '"]');
+    var n = document.querySelector('[data-size="' + arch + '"]');
+    if (!a || !n) { return; }
+    setTimeout(function () {
+      fetch(a.href, { method: 'HEAD' }).then(function (r) { var len = +r.headers.get('content-length'); if (len) { n.textContent = Math.round(len / 1048576) + ' MB'; } }).catch(function () {});
+    }, 300);
+  });
+  // 复制命令
+  Array.prototype.forEach.call(document.querySelectorAll('.copy'), function (btn) {
+    btn.addEventListener('click', function () {
+      var text = btn.parentNode.querySelector('code').textContent;
+      (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(function () { btn.textContent = '已复制'; setTimeout(function () { btn.textContent = '复制'; }, 1500); }).catch(function () {
+        var r = document.createRange(); r.selectNodeContents(btn.parentNode.querySelector('code')); var s = getSelection(); s.removeAllRanges(); s.addRange(r); btn.textContent = '已选中，请按 ⌘C'; });
+    });
+  });
+})();
+</script>
+</body>
+</html>

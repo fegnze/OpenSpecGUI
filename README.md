@@ -2,6 +2,14 @@
 
 Agent Workbench（Agent 工作台）是团队的本地桌面应用。成员在这里给项目选用 Skills、MCP、Tools 和基础规范，连接个人账号，接入 Codex、Claude Code 或 DeepSeek Harness。工作台可登记 Git 仓库和独立 worktree。带有 `openspec/` 的项目还可直接浏览提案、专项、规范与归档。
 
+## 产品下载介绍页
+
+[site/index.html](site/index.html) 是团队内部使用的单页，介绍 Agent Workbench、提供两个架构的最新版下载、首次安装步骤、能力清单和更新记录。纯静态，无构建依赖，浏览器直接打开即可预览。
+
+- 下载链接、版本号、包大小和更新说明在页面打开时读取发布索引，始终指向最新版。
+- 能力清单由 npm run site:build 根据 src/capabilities 的声明生成；新增或升级能力后运行一次，test/site-page.test.js 会在页面与声明不一致时失败。新增能力需要在 scripts/build-site.js 的 BLURBS 中补一句话说明。
+- 页面只限团队内部使用：应用包随带团队凭据，下载地址在团队内网。
+
 ## 功能
 
 - 添加单个项目，或在父目录内扫描并区分 Git 与 OpenSpec 项目

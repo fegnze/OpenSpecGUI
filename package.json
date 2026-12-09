@@ -18,6 +18,7 @@
     "test:visual": "playwright test --config playwright.visual.config.js",
     "test:visual:update": "playwright test --config playwright.visual.config.js --update-snapshots",
     "check": "node scripts/check-syntax.js",
+    "site:build": "node scripts/build-site.js",
     "package": "npm run package:mac",
     "package:mac": "npm run package:mac:arm64 && npm run package:mac:x64",
     "package:mac:arm64": "electron-forge package --platform=darwin --arch=arm64 && node scripts/verify-package.js --arch arm64",
