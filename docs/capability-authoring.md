@@ -43,7 +43,8 @@ src/capabilities/<kind>/<id>/
 - 能让工作台复核的，加只读探测：
   - `{"type":"block"}`：宿主全局上下文文档中存在本能力的区块，且版本与记录一致；
   - `{"type":"file-exists","path":"~/..."}`：文件存在，路径必须在用户主目录内；
-  - `{"type":"command-version","command":"openspec","expect":"{{baselineVersion}}"}`：读取版本号，命令只能是 openspec、node、npm、git。
+  - `{"type":"command-version","command":"openspec","expect":"{{baselineVersion}}"}`：读取版本号，命令只能是 openspec、node、npm、git、lark-cli、gws；
+  - `{"type":"mcp-server","serverName":"...","url":"..."}`（或 `"fromEnvironments": true`）：只读检查宿主用户级 MCP 配置（`codex` 查 `~/.codex/config.toml`、`claude` 查 `~/.claude.json`、`dsh` 查 `~/.dsh/profiles/desktop/cordis.patch.yml`）中是否已登记目标服务名及可选地址，不读取或输出请求头与令牌。
 - 探测只读，工作台不会因为探测结果去安装或修复。
 
 ## 4. 宿主接入方式
@@ -52,9 +53,9 @@ src/capabilities/<kind>/<id>/
 
 | 约束强度 | 接入方式 | 要求 |
 |---|---|---|
-| 按需 | `skill-dir` 或仅通过索引发现 | 不得写入全局上下文文档 |
+| 按需 | `skill-dir`、`mcp-server` 或仅通过索引发现 | 不得写入全局上下文文档 |
 | 常驻 | `context-block` | 区块不超过 30 行，只放规则摘要、适用条件和详情链接；正文放 `docs/` |
-| 强制 | `hook`（`event`、可选 `matcher`、`action`） | `action` 只能是 `inject`（注入提示文本）或 `deny`（简单拦截），不得在 Hook 里做安装、修复或业务逻辑 |
+| 强制（预留，当前目录尚无启用条目） | `hook`（`event`、可选 `matcher`、`action`） | `action` 只能是 `inject`（注入提示文本）或 `deny`（简单拦截），不得在 Hook 里做安装、修复或业务逻辑 |
 
 宿主没有所需的 Hook 时，为该宿主提供专门的接入方式，或者把它列入 `unsupportedHosts`。
 

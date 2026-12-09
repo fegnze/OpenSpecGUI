@@ -99,3 +99,59 @@ test('探测路径可引用宿主资料，版本期望为 * 时只要求输出�
     const any = await runProbe({ id: 'V8', probe: { type: 'command-version', command: 'lark-cli', expect: '*' } }, { homeDir, declaration, pathValue: bin });
     assert.deepEqual(any, { id: 'V8', ok: true, detail: 'lark-cli 1.0.100' });
 });
+
+test('mcp-server 只读探测支持三端配置与环境清单，不回显请求头或令牌', async t => {
+    const homeDir = await home(t);
+    const endpoint = 'https://slots-team-test-server-v0.me2zengame.com/social-server/mcp';
+    const secretToken = 'super-secret-bearer-token-value';
+    await fs.mkdir(path.join(homeDir, '.codex'), { recursive: true });
+    await fs.writeFile(path.join(homeDir, '.codex', 'config.toml'),
+        `[mcp_servers.cv-test1]\nurl = "${endpoint}"\nhttp_headers = { "Authorization" = "Bearer ${secretToken}" }\n`);
+    await fs.writeFile(path.join(homeDir, '.claude.json'), JSON.stringify({
+        mcpServers: { 'cv-test1': { type: 'http', url: endpoint, headers: { Authorization: 'Bearer ' + secretToken } } }
+    }));
+    await fs.mkdir(path.join(homeDir, '.dsh', 'profiles', 'desktop'), { recursive: true });
+    await fs.writeFile(path.join(homeDir, '.dsh', 'profiles', 'desktop', 'cordis.patch.yml'),
+        `- insert:\n    - id: agent-workbench-cv-test1\n      name: '@deepseek-ai/dsh-mcp-client'\n      config:\n        serverName: cv-test1\n        transport: streamable-http\n        url: ${endpoint}\n        headers:\n          Authorization: 'Bearer ${secretToken}'\n`);
+
+    const check = { id: 'V1', probe: { type: 'mcp-server', serverName: '{{serverName}}', url: '{{endpoint}}' } };
+    for (const [host, mcpConfig] of [
+        ['codex', '~/.codex/config.toml'],
+        ['claude', '~/.claude.json'],
+        ['dsh', '~/.dsh/profiles/desktop/cordis.patch.yml']
+    ]) {
+        const res = await runProbe(check, {
+            homeDir, host, hostInfo: { mcpConfig }, declaration, params: { serverName: 'cv-test1', endpoint }
+        });
+        assert.equal(res.ok, true, host + ': ' + res.detail);
+        assert.ok(!res.detail.includes(secretToken), host + ' 不得泄露凭据');
+    }
+
+    const envCheck = { id: 'V2', probe: { type: 'mcp-server', fromEnvironments: true } };
+    const envOk = await runProbe(envCheck, {
+        homeDir, host: 'codex', hostInfo: { mcpConfig: '~/.codex/config.toml' }, declaration,
+        environments: [{ id: 'cv-test1', enabled: true, mcp: 'cv-test1' }, { id: 'dh-test1', enabled: false, mcp: 'dh-test1' }]
+    });
+    assert.equal(envOk.ok, true);
+
+    const missing = await runProbe(
+        { id: 'V3', probe: { type: 'mcp-server', serverName: 'missing-mcp' } },
+        { homeDir, host: 'claude', hostInfo: { mcpConfig: '~/.claude.json' }, declaration }
+    );
+    assert.equal(missing.ok, false);
+    assert.match(missing.detail, /找不到 MCP missing-mcp/);
+
+    const wrongUrl = await runProbe(
+        { id: 'V4', probe: { type: 'mcp-server', serverName: 'cv-test1', url: 'https://other.invalid/mcp' } },
+        { homeDir, host: 'dsh', hostInfo: { mcpConfig: '~/.dsh/profiles/desktop/cordis.patch.yml' }, declaration }
+    );
+    assert.equal(wrongUrl.ok, false);
+    assert.match(wrongUrl.detail, /地址为/);
+
+    const escaped = await runProbe(
+        { id: 'V5', probe: { type: 'mcp-server', serverName: 'cv-test1', file: '/etc/passwd' } },
+        { homeDir, host: 'codex', hostInfo: { mcpConfig: '~/.codex/config.toml' }, declaration }
+    );
+    assert.equal(escaped.ok, false);
+    assert.match(escaped.detail, /超出允许范围/);
+});

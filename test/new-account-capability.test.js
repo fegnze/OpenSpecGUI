@@ -6,6 +6,8 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const { validateEnvironments } = require('../src/core/capability-declaration');
+const { validateWtcEnvironments } = require('../src/capabilities/skills/wtc-new-account/validate-environments');
+const wtcDeclaration = require('../src/capabilities/skills/wtc-new-account/capability.json');
 const { publishWorkbenchHome } = require('../src/main/workbench-home');
 
 const catalogRoot = path.join(__dirname, '..', 'src', 'capabilities');
@@ -25,19 +27,22 @@ function environment(overrides = {}) {
 test('随包环境清单有效，当前只录入 CV 测试一服', async () => {
     const data = JSON.parse(await fs.readFile(path.join(skillDir, 'environments.json'), 'utf8'));
     assert.deepEqual(validateEnvironments(data), []);
+    assert.deepEqual(validateWtcEnvironments(data), []);
     assert.deepEqual(data.environments.map(env => env.id), ['cv-test1']);
     assert.equal(data.environments[0].mcp, 'cv-test1');
 });
 
-test('环境清单可扩充：新增未启用的环境仍然有效，重复、缺字段、凭据和无启用环境会被拒绝', async () => {
+test('核心环境清单校验不耦合 WTC 业务字段，WTC 专属校验拒绝重复、缺字段、凭据和无启用环境', async () => {
+    const generic = { schema: 1, environments: [{ id: 'staging', name: 'Staging', enabled: true, defaults: { region: 'us' } }] };
+    assert.deepEqual(validateEnvironments(generic), []);
     const base = JSON.parse(await fs.readFile(path.join(skillDir, 'environments.json'), 'utf8'));
-    assert.deepEqual(validateEnvironments({ ...base, environments: [...base.environments, environment()] }), []);
-    assert.match(validateEnvironments({ ...base, environments: [...base.environments, environment({ id: 'cv-test1' })] }).join(), /环境 id 重复/);
-    assert.match(validateEnvironments({ ...base, environments: [environment({ enabled: false })] }).join(), /至少需要一个启用的环境/);
-    assert.match(validateEnvironments({ ...base, environments: [...base.environments, environment({ mcp: 'Bad Name' })] }).join(), /mcp/);
-    assert.match(validateEnvironments({ ...base, environments: [...base.environments, environment({ page: { url: 'ftp://x', serverLabel: '' } })] }).join(), /page/);
-    assert.match(validateEnvironments({ ...base, environments: [...base.environments, environment({ token: 'x' })] }).join(), /不得包含凭据/);
-    assert.match(validateEnvironments({ schema: 2, environments: [] }).join(), /schema/);
+    assert.deepEqual(validateWtcEnvironments({ ...base, environments: [...base.environments, environment()] }), []);
+    assert.match(validateWtcEnvironments({ ...base, environments: [...base.environments, environment({ id: 'cv-test1' })] }).join(), /环境 id 重复/);
+    assert.match(validateWtcEnvironments({ ...base, environments: [environment({ enabled: false })] }).join(), /至少需要一个启用的环境/);
+    assert.match(validateWtcEnvironments({ ...base, environments: [...base.environments, environment({ mcp: 'Bad Name' })] }).join(), /mcp/);
+    assert.match(validateWtcEnvironments({ ...base, environments: [...base.environments, environment({ page: { url: 'ftp://x', serverLabel: '' } })] }).join(), /page/);
+    assert.match(validateWtcEnvironments({ ...base, environments: [...base.environments, environment({ token: 'x' })] }).join(), /不得包含凭据/);
+    assert.match(validateWtcEnvironments({ schema: 2, environments: [] }).join(), /schema/);
 });
 
 test('Skill 本身不写死任何环境：环境细节只出现在环境清单和产品文档中', async () => {
@@ -55,7 +60,7 @@ test('发布时环境清单随 Skill 复制，并写入接入、升级提示词�
     t.after(() => fs.rm(dir, { recursive: true, force: true }));
     const home = path.join(dir, '.agent-workbench');
     await publishWorkbenchHome({ catalogRoot, home });
-    const versionDir = path.join(home, 'catalog', 'wtc-new-account', '1.0.0');
+    const versionDir = path.join(home, 'catalog', 'wtc-new-account', wtcDeclaration.version);
     const source = await fs.readFile(path.join(skillDir, 'environments.json'), 'utf8');
     assert.equal(await fs.readFile(path.join(versionDir, 'assets', 'skill', 'wtc-new-account', 'environments.json'), 'utf8'), source);
     for (const host of ['codex', 'claude', 'dsh']) {

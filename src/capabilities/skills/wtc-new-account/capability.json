@@ -1,7 +1,7 @@
 {
     "id": "wtc-new-account",
     "name": "WTC Agent 建号",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "kind": "skill",
     "summary": "在 WorldTourCasino 的测试环境用本地无痕 Chrome 建新号，经该环境的管理 MCP 设置等级、筹码、累计付费并把建号时间前推一年，再 Spin 升级并验收，输出含 pid、等级、激活活动和操作统计的报告。可用环境由随能力发布的结构化环境清单给出。",
     "whenToUse": "在 WorldTourCasino 仓库中，用户要求在测试环境（可用环境见环境清单）建新号、造高等级账号或验收新号流程时。",
@@ -42,7 +42,11 @@
         {
             "id": "V2",
             "target": "T2",
-            "description": "逐个列出启用环境的 MCP 登记名，写明本宿主的 MCP 列表中是否看到；不要写令牌。"
+            "description": "逐个列出启用环境的 MCP 登记名，写明本宿主的 MCP 列表中是否看到；不要写令牌。",
+            "probe": {
+                "type": "mcp-server",
+                "fromEnvironments": true
+            }
         }
     ],
     "prompts": {

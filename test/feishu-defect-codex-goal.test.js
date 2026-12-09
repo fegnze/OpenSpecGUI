@@ -12,7 +12,7 @@ const test = require('node:test');
 const exec = promisify(execFile);
 const threadId = '01a217a9-899a-7090-8dd6-f8e2ebcdea05';
 const goal = { threadId, status: 'active', objective: '处理本轮飞书缺陷', createdAt: 1795693316 };
-const reader = pathToFileURL(path.resolve(__dirname, '../src/capabilities/skills/feishu-defect-agent-1.6.6/scripts/lib/codex-goal.mjs'));
+const reader = pathToFileURL(path.resolve(__dirname, './fixtures/feishu-defect-agent/feishu-defect-agent-1.6.6/scripts/lib/codex-goal.mjs'));
 
 async function fixture(t) {
     const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'aw-codex-goal-'));

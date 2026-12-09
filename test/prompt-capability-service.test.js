@@ -210,3 +210,28 @@ test('一键接入 / 升级提示词来自已发布的主目录', async t => {
     assert.equal(text, await fs.readFile(path.join(home, 'catalog', 'sync', 'all.md'), 'utf8'));
     assert.match(text, /# 一键接入 \/ 升级 Agent Workbench/);
 });
+
+test('MCP 能力有记录但宿主配置已移除时判定为异常，防止假绿', async t => {
+    const { homeDir, home, service } = await setup(t);
+    await service.list();
+    const cv = require('../src/capabilities/mcp/cv-test1/capability.json');
+    const cvDigest = service.published.capabilities.find(item => item.declaration.id === cv.id).digest;
+    const codexToml = path.join(homeDir, '.codex', 'config.toml');
+    await fs.mkdir(path.dirname(codexToml), { recursive: true });
+    await fs.writeFile(codexToml, `[mcp_servers.cv-test1]\nurl = "${cv.params.endpoint}"\n`);
+    await writeRecord(home, 'codex', {
+        schemaVersion: 1, capabilityId: cv.id, capabilityVersion: cv.version, digest: cvDigest, host: 'codex',
+        scope: { type: 'repository', repository: WTC, worktree: '/tmp/wtc' }, operation: 'access', result: 'achieved',
+        verification: ['T1', 'T2', 'T3'].map((target, index) => ({ id: 'V' + (index + 1), target, passed: true, evidence: 'ok' })),
+        placements: [{ type: 'mcp-server', path: '~/.codex/config.toml' }],
+        reportedAt: new Date().toISOString()
+    });
+    const listOk = await service.list();
+    assert.equal(listOk.capabilities.find(item => item.id === cv.id).hosts.codex.status, 'achieved');
+
+    await fs.writeFile(codexToml, '# 已被用户删除\n');
+    const listBroken = await service.list();
+    const brokenState = listBroken.capabilities.find(item => item.id === cv.id).hosts.codex;
+    assert.equal(brokenState.status, 'abnormal');
+    assert.ok(brokenState.reasons.some(reason => reason.includes('找不到 MCP cv-test1')));
+});

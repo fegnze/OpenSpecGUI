@@ -6,7 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
 
-const load = name => import(`../src/capabilities/skills/feishu-defect-agent-1.6.0/scripts/lib/${name}.mjs`);
+const load = name => import(`./fixtures/feishu-defect-agent/feishu-defect-agent-1.6.0/scripts/lib/${name}.mjs`);
 const issue = { id: '7', project_key: 'project', work_item_type: 'issue', title: '重现示例', state: 'OPEN', priority: 'P1', owners: ['operator'] };
 const issueKey = 'project/issue/7';
 const actor = { id: 'operator' };

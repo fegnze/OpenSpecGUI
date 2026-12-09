@@ -161,3 +161,24 @@ test('environments 必须指向 assets 目录内的相对路径', () => {
         assert.ok(validateDeclaration({ ...declaration, environments: bad }, { hosts, files: {} }).some(message => /environments/.test(message)), bad);
     }
 });
+
+test('mcp-server 探测要求声明 serverName 或 fromEnvironments，且拒绝空 url/file', () => {
+    const valid = declaration({
+        strength: 'on-demand', block: undefined,
+        hosts: { codex: { type: 'mcp-server' }, claude: { type: 'mcp-server' }, dsh: { type: 'mcp-server' } },
+        verification: [{ id: 'V1', target: 'T1', description: 'x', probe: { type: 'mcp-server', serverName: 'cv-test1', url: 'https://example.invalid/mcp' } }]
+    });
+    assert.deepEqual(validateDeclaration(valid, { hosts }), []);
+    const fromEnvs = declaration({
+        ...valid,
+        verification: [{ id: 'V1', target: 'T1', description: 'x', probe: { type: 'mcp-server', fromEnvironments: true } }]
+    });
+    assert.deepEqual(validateDeclaration(fromEnvs, { hosts }), []);
+    const missing = declaration({
+        ...valid,
+        verification: [{ id: 'V1', target: 'T1', description: 'x', probe: { type: 'mcp-server', url: '' } }]
+    });
+    const errors = validateDeclaration(missing, { hosts });
+    assert.ok(errors.some(message => message.includes('serverName 或 fromEnvironments')));
+    assert.ok(errors.some(message => message.includes('url 不能为空')));
+});

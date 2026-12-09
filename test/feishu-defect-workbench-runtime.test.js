@@ -9,10 +9,10 @@ const test = require('node:test');
 const { promisify } = require('node:util');
 
 const exec = promisify(execFile);
-const skill = path.resolve(__dirname, '../src/capabilities/skills/feishu-defect-agent-1.4.0');
+const skill = path.resolve(__dirname, './fixtures/feishu-defect-agent/feishu-defect-agent-1.4.0');
 const load = name => import(path.join(skill, 'scripts/lib', name));
-const loadStartup = name => import(path.resolve(__dirname, '../src/capabilities/skills/feishu-defect-agent-1.5.0/scripts/lib', name));
-const loadResumableStartup = name => import(path.resolve(__dirname, '../src/capabilities/skills/feishu-defect-agent-1.6.0/scripts/lib', name));
+const loadStartup = name => import(path.resolve(__dirname, './fixtures/feishu-defect-agent/feishu-defect-agent-1.5.0/scripts/lib', name));
+const loadResumableStartup = name => import(path.resolve(__dirname, './fixtures/feishu-defect-agent/feishu-defect-agent-1.6.0/scripts/lib', name));
 const remote = 'https://example.invalid/team/project.git';
 const fields = Object.fromEntries(['title', 'state', 'priority', 'owners', 'description'].map(name => [name, name]));
 
@@ -268,7 +268,7 @@ test('启动工具超时后按本机回执继续，重跑预检并提供已填�
 
 test('新版先核对项目交付适配，缺少适配时保留原准备并允许明确改为仅排查', async t => {
     const { Runtime: PreviousRuntime } = await loadResumableStartup('runtime.mjs');
-    const { Runtime } = await import('../src/capabilities/skills/feishu-defect-agent-1.6.1/scripts/lib/runtime.mjs');
+    const { Runtime } = await import('./fixtures/feishu-defect-agent/feishu-defect-agent-1.6.1/scripts/lib/runtime.mjs');
     const { Store } = await loadResumableStartup('io.mjs');
     const { home, checkoutRoot, binding } = await fixture(t);
     const store = new Store({ bindingPath: path.join(home, 'project.json'), bindingDir: checkoutRoot,
@@ -327,8 +327,8 @@ test('新版先核对项目交付适配，缺少适配时保留原准备并允�
 });
 
 test('Codex 以已选内容开始新一轮，缺少交付适配时保留修复选择并给出明确阻塞', async t => {
-    const { Runtime: PreviousRuntime } = await import('../src/capabilities/skills/feishu-defect-agent-1.6.1/scripts/lib/runtime.mjs');
-    const { Runtime } = await import('../src/capabilities/skills/feishu-defect-agent-1.6.4/scripts/lib/runtime.mjs');
+    const { Runtime: PreviousRuntime } = await import('./fixtures/feishu-defect-agent/feishu-defect-agent-1.6.1/scripts/lib/runtime.mjs');
+    const { Runtime } = await import('./fixtures/feishu-defect-agent/feishu-defect-agent-1.6.4/scripts/lib/runtime.mjs');
     const { Store } = await loadResumableStartup('io.mjs');
     const { home, checkoutRoot, binding } = await fixture(t);
     const store = new Store({ bindingPath: path.join(home, 'project.json'), bindingDir: checkoutRoot,
@@ -410,7 +410,7 @@ test('Codex 以已选内容开始新一轮，缺少交付适配时保留修复�
 });
 
 test('项目元数据 CLI 参数不兼容时停止提问，修复后可用原准备编号继续', async t => {
-    const { Runtime } = await import('../src/capabilities/skills/feishu-defect-agent-1.6.5/scripts/lib/runtime.mjs');
+    const { Runtime } = await import('./fixtures/feishu-defect-agent/feishu-defect-agent-1.6.5/scripts/lib/runtime.mjs');
     const { Fault, Store } = await loadResumableStartup('io.mjs');
     const { home, checkoutRoot, binding } = await fixture(t);
     const inputs = { sources: ['https://project.feishu.cn/space/issueView/current'], repository: { branch: 'task-branch' },
@@ -487,7 +487,7 @@ test('项目元数据 CLI 参数不兼容时停止提问，修复后可用原准
 });
 
 test('Claude Code 和 DeepSeek Harness 核验原生 Goal 后才继续同一缺陷任务', async t => {
-    const { Runtime } = await import('../src/capabilities/skills/feishu-defect-agent-1.6.7/scripts/lib/runtime.mjs');
+    const { Runtime } = await import('./fixtures/feishu-defect-agent/feishu-defect-agent-1.6.7/scripts/lib/runtime.mjs');
     const { Store } = await loadResumableStartup('io.mjs');
     const { home, checkoutRoot, binding } = await fixture(t);
     for (const [host, scope, key, errorPrefix] of [
@@ -555,8 +555,8 @@ test('Claude Code 和 DeepSeek Harness 核验原生 Goal 后才继续同一缺�
 });
 
 test('DeepSeek Harness 续接启动中断的仅排查运行，修复准备仍需明确选择', async t => {
-    const { Runtime } = await import('../src/capabilities/skills/feishu-defect-agent-1.6.8/scripts/lib/runtime.mjs');
-    const { Runtime: UpdatedRuntime } = await import('../src/capabilities/skills/feishu-defect-agent-1.6.10/scripts/lib/runtime.mjs');
+    const { Runtime } = await import('./fixtures/feishu-defect-agent/feishu-defect-agent-1.6.8/scripts/lib/runtime.mjs');
+    const { Runtime: UpdatedRuntime } = await import('./fixtures/feishu-defect-agent/feishu-defect-agent-1.6.10/scripts/lib/runtime.mjs');
     const { Store } = await loadResumableStartup('io.mjs');
     const { home, checkoutRoot, binding } = await fixture(t);
     const store = new Store({ bindingPath: path.join(home, 'project.json'), bindingDir: checkoutRoot,
@@ -606,7 +606,7 @@ test('DeepSeek Harness 续接启动中断的仅排查运行，修复准备仍需
 });
 
 test('三个宿主每轮都先确认模式，修复交付不可用时可暂停并续接原准备', async t => {
-    const { Runtime } = await import('../src/capabilities/skills/feishu-defect-agent-1.6.10/scripts/lib/runtime.mjs');
+    const { Runtime } = await import('./fixtures/feishu-defect-agent/feishu-defect-agent-1.6.10/scripts/lib/runtime.mjs');
     const { Store } = await loadResumableStartup('io.mjs');
     const { home, checkoutRoot, binding } = await fixture(t);
     const client = {
@@ -668,9 +668,9 @@ test('三个宿主每轮都先确认模式，修复交付不可用时可暂停�
 });
 
 test('飞书缺陷 1.6.12 保留修复选择，交付接通后续接原准备', async t => {
-    const { Runtime } = await import('../src/capabilities/skills/feishu-defect-agent-1.6.12/scripts/lib/runtime.mjs');
-    const { Runtime: PreviousRuntime } = await import('../src/capabilities/skills/feishu-defect-agent-1.6.11/scripts/lib/runtime.mjs');
-    const { Store } = await import('../src/capabilities/skills/feishu-defect-agent-1.6.12/scripts/lib/io.mjs');
+    const { Runtime } = await import('./fixtures/feishu-defect-agent/feishu-defect-agent-1.6.12/scripts/lib/runtime.mjs');
+    const { Runtime: PreviousRuntime } = await import('./fixtures/feishu-defect-agent/feishu-defect-agent-1.6.11/scripts/lib/runtime.mjs');
+    const { Store } = await import('./fixtures/feishu-defect-agent/feishu-defect-agent-1.6.12/scripts/lib/io.mjs');
     const { home, checkoutRoot, binding } = await fixture(t);
     const client = {
         identity: async () => ({ id: 'actor' }),
@@ -762,8 +762,8 @@ test('飞书缺陷 1.6.12 保留修复选择，交付接通后续接原准备', 
 });
 
 test('Codex 只在核实当前会话原生 Goal 后扫描和派发缺陷操作', async t => {
-    const { Runtime } = await import('../src/capabilities/skills/feishu-defect-agent-1.6.6/scripts/lib/runtime.mjs');
-    const { main } = await import('../src/capabilities/skills/feishu-defect-agent-1.6.6/scripts/defects.mjs');
+    const { Runtime } = await import('./fixtures/feishu-defect-agent/feishu-defect-agent-1.6.6/scripts/lib/runtime.mjs');
+    const { main } = await import('./fixtures/feishu-defect-agent/feishu-defect-agent-1.6.6/scripts/defects.mjs');
     const { Store } = await loadResumableStartup('io.mjs');
     const { home, checkoutRoot, binding } = await fixture(t);
     const bindingPath = path.join(home, 'project.json');
@@ -1078,9 +1078,9 @@ test('绑定的宿主共用项目设置，新宿主和已有宿主各自读取�
 
 test('应用升级后通过原编号恢复旧检查点，保持原工作树、宿主和通知身份', async t => {
     const { digest, atomicJson } = await load('io.mjs');
-    const { Runtime: PreviousRuntime } = await import('../src/capabilities/skills/feishu-defect-agent-1.3.0/scripts/lib/runtime.mjs');
-    const { Runtime: OriginalRuntime } = await import('../src/capabilities/skills/feishu-defect-agent/scripts/lib/runtime.mjs');
-    const { createRun } = await import('../src/capabilities/skills/feishu-defect-agent-1.3.0/scripts/lib/core.mjs');
+    const { Runtime: PreviousRuntime } = await import('./fixtures/feishu-defect-agent/feishu-defect-agent-1.3.0/scripts/lib/runtime.mjs');
+    const { Runtime: OriginalRuntime } = await import('./fixtures/feishu-defect-agent/feishu-defect-agent/scripts/lib/runtime.mjs');
+    const { createRun } = await import('./fixtures/feishu-defect-agent/feishu-defect-agent-1.3.0/scripts/lib/core.mjs');
     const { home, checkoutRoot, binding } = await fixture(t);
     const dataDir = path.join(home, 'app');
     const key = digest(checkoutRoot);

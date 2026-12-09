@@ -13,7 +13,7 @@ const STRENGTHS = Object.freeze(['on-demand', 'resident', 'enforced']);
 const KINDS = Object.freeze(['skill', 'mcp', 'tool', 'rule']);
 const OPERATIONS = Object.freeze(['access', 'upgrade', 'remove']);
 const PLACEMENTS = Object.freeze(['context-block', 'hook', 'skill-dir', 'mcp-server']);
-const PROBES = Object.freeze(['block', 'file-exists', 'command-version', 'repo-baseline']);
+const PROBES = Object.freeze(['block', 'file-exists', 'command-version', 'repo-baseline', 'mcp-server']);
 const PROBE_COMMANDS = Object.freeze(['openspec', 'node', 'npm', 'git', 'lark-cli', 'gws']);
 const ID = /^[a-z][a-z0-9-]{1,63}$/;
 const VERSION = /^\d+\.\d+\.\d+$/;
@@ -44,8 +44,8 @@ function secretKeys(params, prefix = '') {
 }
 
 /**
- * 能力随包发布的结构化环境清单（如 WTC 建号 Skill 可用的测试环境）的校验。
- * 清单是公开配置，不得含令牌等凭据；新增环境由工作台发布时一并更新。
+ * 能力随包发布的结构化环境清单的通用校验。
+ * 只约束通用结构（schema、id 唯一性、name、enabled、不含凭据）；具体能力的业务字段由各自目录内的 validate-environments.js 校验。
  */
 function validateEnvironments(data) {
     const errors = [];
@@ -60,19 +60,8 @@ function validateEnvironments(data) {
         else if (ids.has(env.id)) { errors.push('环境 id 重复：' + env.id); }
         ids.add(env.id);
         if (!nonEmpty(env.name)) { errors.push(label + ' 缺少 name'); }
-        if (!/^[a-z]+$/.test(env.product || '')) { errors.push(label + ' 的 product 必须是小写字母（如 cv、dh）'); }
         if (typeof env.enabled !== 'boolean') { errors.push(label + ' 的 enabled 必须是布尔值'); }
-        if (!/^[a-z0-9][a-z0-9-]*$/.test(env.mcp || '')) { errors.push(label + ' 的 mcp（MCP 登记名）格式不正确'); }
-        const page = env.page;
-        if (!isObject(page) || !/^https?:\/\//.test(page.url || '') || !nonEmpty(page.serverLabel) ||
-            (page.start !== undefined && !nonEmpty(page.start))) {
-            errors.push(label + ' 的 page 需要 http(s) 的 url 和 serverLabel，start 可选');
-        }
-        const defaults = env.defaults;
-        if (!isObject(defaults) || !Number.isInteger(defaults.newLevel) || defaults.newLevel < 1 || !Number.isInteger(defaults.chips) ||
-            defaults.chips < 1 || !Number.isInteger(defaults.iapTotal) || defaults.iapTotal < 0 || !Number.isInteger(defaults.subjectId) || defaults.subjectId < 1) {
-            errors.push(label + ' 的 defaults 需要整数 newLevel、chips、iapTotal、subjectId');
-        }
+        if (env.defaults !== undefined && !isObject(env.defaults)) { errors.push(label + ' 的 defaults 必须是对象'); }
         for (const key of secretKeys(env)) { errors.push(label + ' 不得包含凭据：' + key); }
     }
     if (!data.environments.some(env => isObject(env) && env.enabled === true)) { errors.push('至少需要一个启用的环境'); }
@@ -198,6 +187,12 @@ function validateProbe(id, probe) {
         if (!nonEmpty(probe.expect)) { errors.push('验证标准 ' + id + ' 需要 expect'); }
     } else if (probe.type === 'file-exists' && !nonEmpty(probe.path)) {
         errors.push('验证标准 ' + id + ' 需要 path');
+    } else if (probe.type === 'mcp-server') {
+        if (!nonEmpty(probe.serverName) && probe.fromEnvironments !== true) {
+            errors.push('验证标准 ' + id + ' 的 mcp-server 探测需要 serverName 或 fromEnvironments');
+        }
+        if (probe.url !== undefined && !nonEmpty(probe.url)) { errors.push('验证标准 ' + id + ' 的 url 不能为空'); }
+        if (probe.file !== undefined && !nonEmpty(probe.file)) { errors.push('验证标准 ' + id + ' 的 file 不能为空'); }
     } else if (probe.type === 'repo-baseline') {
         const paths = probe.absent || [];
         const deps = probe.packageForbid || [];
@@ -308,7 +303,13 @@ async function loadPromptCapabilities(catalogRoot) {
         if (nonEmpty(declaration.environments)) {
             try {
                 const data = JSON.parse(await fs.readFile(path.resolve(directory, declaration.environments), 'utf8'));
-                problems.push(...validateEnvironments(data).map(message => entry.id + '：' + message));
+                const validatorPath = path.join(directory, 'validate-environments.js');
+                let envValidator = validateEnvironments;
+                try {
+                    await fs.access(validatorPath);
+                    envValidator = require(validatorPath);
+                } catch { /* 无能力专属清单校验时使用通用校验 */ }
+                problems.push(...envValidator(data).map(message => entry.id + '：' + message));
                 environments = Array.isArray(data.environments) ? data.environments : null;
             } catch { problems.push(entry.id + '：无法读取环境清单 ' + declaration.environments); }
         }

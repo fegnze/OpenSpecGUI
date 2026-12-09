@@ -1,15 +1,17 @@
 'use strict';
 
 /**
- * 声明范围内的只读探测：block、file-exists、command-version、repo-baseline。
+ * 声明范围内的只读探测：block、file-exists、command-version、repo-baseline、mcp-server。
  * 路径只能来自声明和宿主资料，并且必须位于用户主目录内；命令无 shell、带超时，只读取版本号。
- * 探测从不修改文件，也不做安装或修复。
+ * 探测从不修改文件，也不做安装或修复，也不读取或返回凭据字段。
  */
 
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const { execFile } = require('node:child_process');
+const toml = require('smol-toml');
+const yaml = require('yaml');
 const { PROBE_COMMANDS, renderTemplate } = require('../core/capability-declaration');
 
 const TIMEOUT = 5000;
@@ -163,13 +165,87 @@ async function repoBaseline(probe, { projectRoot, params, timeout }) {
     return { ok: true, detail: '主分支 ' + mainName + ' 和当前分支均符合仓库基线' };
 }
 
+function isPlainObject(value) {
+    return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function findDshMcpEntry(node, serverName) {
+    if (Array.isArray(node)) {
+        for (const item of node) {
+            const found = findDshMcpEntry(item, serverName);
+            if (found) { return found; }
+        }
+        return null;
+    }
+    if (!isPlainObject(node)) { return null; }
+    if (isPlainObject(node.config) && node.config.serverName === serverName) {
+        return { found: true, url: typeof node.config.url === 'string' ? node.config.url : '' };
+    }
+    if (node.id === 'agent-workbench-' + serverName && node.name === '@deepseek-ai/dsh-mcp-client') {
+        return { found: true, url: isPlainObject(node.config) && typeof node.config.url === 'string' ? node.config.url : '' };
+    }
+    for (const value of Object.values(node)) {
+        const found = findDshMcpEntry(value, serverName);
+        if (found) { return found; }
+    }
+    return null;
+}
+
+/** 只读检查宿主 MCP 配置文件中是否存在目标服务名及可选地址，不读取任何凭据/请求头字段。 */
+function readMcpEntry(hostId, text, serverName) {
+    if (hostId === 'codex') {
+        const doc = toml.parse(text);
+        const entry = isPlainObject(doc) && isPlainObject(doc.mcp_servers) ? doc.mcp_servers[serverName] : null;
+        return isPlainObject(entry) ? { found: true, url: typeof entry.url === 'string' ? entry.url : '' } : { found: false };
+    }
+    if (hostId === 'claude') {
+        const doc = JSON.parse(text);
+        const entry = isPlainObject(doc) && isPlainObject(doc.mcpServers) ? doc.mcpServers[serverName] : null;
+        return isPlainObject(entry) ? { found: true, url: typeof entry.url === 'string' ? entry.url : '' } : { found: false };
+    }
+    if (hostId === 'dsh') {
+        const doc = yaml.parse(text);
+        return findDshMcpEntry(doc, serverName) || { found: false };
+    }
+    throw new Error('不支持 MCP 配置探测的宿主：' + (hostId || '未知'));
+}
+
+async function mcpServerProbe(probe, { homeDir, host, hostInfo, params, environments }) {
+    const hostId = host || (params.host && params.host.id);
+    const configRef = probe.file ? renderTemplate(probe.file, params) : (hostInfo && hostInfo.mcpConfig);
+    if (!configRef) { return { ok: false, detail: '宿主缺少 mcpConfig 路径' }; }
+    const file = resolveProbePath(configRef, homeDir);
+    let targets;
+    if (probe.fromEnvironments) {
+        targets = (environments || []).filter(env => env && env.enabled === true && typeof env.mcp === 'string' && env.mcp).map(env => env.mcp);
+        if (!targets.length) { return { ok: false, detail: '环境清单中没有启用的 MCP' }; }
+    } else {
+        targets = [renderTemplate(probe.serverName, params)];
+    }
+    const expectUrl = probe.url ? renderTemplate(probe.url, params) : null;
+    let text;
+    try { text = await fs.readFile(file, 'utf8'); } catch { return { ok: false, detail: '找不到 ' + file }; }
+    const missing = [];
+    for (const name of targets) {
+        let entry;
+        try { entry = readMcpEntry(hostId, text, name); }
+        catch (error) { return { ok: false, detail: '无法解析 ' + file + '：' + error.message }; }
+        if (!entry.found) { missing.push(name); continue; }
+        if (expectUrl && entry.url !== expectUrl) {
+            return { ok: false, detail: 'MCP ' + name + ' 地址为 ' + (entry.url || '空') + '，应为 ' + expectUrl };
+        }
+    }
+    if (missing.length) { return { ok: false, detail: file + ' 中找不到 MCP ' + missing.join('、') }; }
+    return { ok: true, detail: file + ' 已登记 ' + targets.join('、') };
+}
+
 /**
- * 运行一项探测。context: { homeDir, host, hostInfo, declaration, params, record, pathValue, timeout, projectRoot }。
+ * 运行一项探测。context: { homeDir, host, hostInfo, declaration, params, record, pathValue, timeout, projectRoot, environments }。
  * 返回 { id, ok, detail }，仓库基线检查另附 status。
  */
 async function runProbe(check, context) {
-    const { homeDir = os.homedir(), hostInfo, declaration, params = {}, record, pathValue = process.env.PATH,
-        timeout = TIMEOUT, projectRoot } = context;
+    const { homeDir = os.homedir(), host, hostInfo, declaration, params = {}, record, pathValue = process.env.PATH,
+        timeout = TIMEOUT, projectRoot, environments } = context;
     const probe = check.probe;
     const result = (ok, detail) => ({ id: check.id, ok, detail });
     try {
@@ -200,6 +276,9 @@ async function runProbe(check, context) {
         }
         if (probe.type === 'repo-baseline') {
             return { id: check.id, ...(await repoBaseline(probe, { projectRoot, params, timeout })) };
+        }
+        if (probe.type === 'mcp-server') {
+            return { id: check.id, ...(await mcpServerProbe(probe, { homeDir, host, hostInfo, params, environments })) };
         }
         return result(false, '不支持的探测类型：' + probe.type);
     } catch (error) {

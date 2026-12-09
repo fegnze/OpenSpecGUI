@@ -10,7 +10,7 @@ const envelope = (code, retryable = false) => JSON.stringify({
 });
 
 test('飞书缺陷 1.6.5 识别 Meegle CLI 本地参数错误，只返回固定诊断字段', async () => {
-    const { MeegleClient } = await import('../src/capabilities/skills/feishu-defect-agent-1.6.5/scripts/lib/meegle.mjs');
+    const { MeegleClient } = await import('./fixtures/feishu-defect-agent/feishu-defect-agent-1.6.5/scripts/lib/meegle.mjs');
     for (const [stdout, stderr, reason] of [
         ['', envelope('CLIENT_MISSING_REQUIRED'), 'CLIENT_MISSING_REQUIRED'],
         ['', envelope('CLIENT_INVALID_PARAM'), 'CLIENT_INVALID_PARAM'],
@@ -35,7 +35,7 @@ test('飞书缺陷 1.6.5 识别 Meegle CLI 本地参数错误，只返回固定�
 });
 
 test('飞书缺陷 Meegle CLI 保留正常数据、授权回执及其他失败的诊断', async () => {
-    const { MeegleClient } = await import('../src/capabilities/skills/feishu-defect-agent-1.6.5/scripts/lib/meegle.mjs');
+    const { MeegleClient } = await import('./fixtures/feishu-defect-agent/feishu-defect-agent-1.6.5/scripts/lib/meegle.mjs');
     const clientFor = (result) => new MeegleClient({ runCommand: async () => result });
     const validationError = envelope('CLIENT_MISSING_REQUIRED');
     const success = clientFor({ stdout: JSON.stringify({ data: { user_key: 'test-id' }, error: null }), stderr: validationError, code: 0 });

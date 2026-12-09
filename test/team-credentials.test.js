@@ -7,6 +7,8 @@ const os = require('node:os');
 const path = require('node:path');
 const { publishWorkbenchHome } = require('../src/main/workbench-home');
 const { writeCredentials, readGoogleClient, GOOGLE_CLIENT_ID } = require('../scripts/package-team-credentials');
+const cvVersion = require('../src/capabilities/mcp/cv-test1/capability.json').version;
+const googleVersion = require('../src/capabilities/tools/google-drive/capability.json').version;
 
 async function walk(dir) {
     const entries = await fs.readdir(dir, { withFileTypes: true });
@@ -25,8 +27,8 @@ test('随包团队凭据发布到能力资源目录，仅本人可读，且不�
     await writeCredentials(dir, { cvToken: token, googleClient: { installed: { client_id: GOOGLE_CLIENT_ID, project_id: 'team-project', client_secret: secret } } });
     const home = path.join(dir, '.agent-workbench');
     await publishWorkbenchHome({ catalogRoot: path.join(source, 'capabilities'), home });
-    const tokenFile = path.join(home, 'catalog', 'cv-test1', '2.0.0', 'assets', 'private', 'team-token.json');
-    const clientFile = path.join(home, 'catalog', 'google-drive', '3.0.0', 'assets', 'private', 'client_secret.json');
+    const tokenFile = path.join(home, 'catalog', 'cv-test1', cvVersion, 'assets', 'private', 'team-token.json');
+    const clientFile = path.join(home, 'catalog', 'google-drive', googleVersion, 'assets', 'private', 'client_secret.json');
     assert.equal(JSON.parse(await fs.readFile(tokenFile, 'utf8')).token, token);
     assert.equal(JSON.parse(await fs.readFile(clientFile, 'utf8')).installed.client_secret, secret);
     assert.equal((await fs.stat(tokenFile)).mode & 0o777, 0o600);
@@ -47,7 +49,7 @@ test('未打包团队凭据时照常发布，Google 客户端文件需匹配团�
     await fs.cp(path.join(__dirname, '..', 'src', 'main'), path.join(dir, 'src', 'main'), { recursive: true });
     await fs.rm(path.join(source, 'team-credentials'), { recursive: true, force: true });
     await publishWorkbenchHome({ catalogRoot: source, home });
-    await assert.rejects(fs.access(path.join(home, 'catalog', 'cv-test1', '2.0.0', 'assets', 'private')));
+    await assert.rejects(fs.access(path.join(home, 'catalog', 'cv-test1', cvVersion, 'assets', 'private')));
     const other = path.join(dir, 'other.json');
     await fs.writeFile(other, JSON.stringify({ installed: { client_id: 'someone-else', client_secret: 'x' } }));
     assert.equal(await readGoogleClient({ file: other }), null);

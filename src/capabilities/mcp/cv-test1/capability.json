@@ -1,7 +1,7 @@
 {
     "id": "cv-test1",
     "name": "CV 测试一服 MCP",
-    "version": "2.0.0",
+    "version": "2.1.0",
     "kind": "mcp",
     "summary": "通过 Streamable HTTP 访问 CV 测试服的 MCP 服务。",
     "whenToUse": "在 WorldTourCasino 中需要查询或操作 CV 测试一服数据时。",
@@ -36,7 +36,12 @@
         {
             "id": "V1",
             "target": "T1",
-            "description": "宿主的 MCP 配置或 MCP 列表中能看到 cv-test1 及其地址（不要把令牌写进证据）。"
+            "description": "宿主的 MCP 配置或 MCP 列表中能看到 cv-test1 及其地址（不要把令牌写进证据）。",
+            "probe": {
+                "type": "mcp-server",
+                "serverName": "{{serverName}}",
+                "url": "{{endpoint}}"
+            }
         },
         {
             "id": "V2",

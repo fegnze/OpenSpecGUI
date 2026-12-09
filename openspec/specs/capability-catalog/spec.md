@@ -84,8 +84,8 @@
 - **WHEN** 维护者为三个宿主都声明 `mcp-server` 接入方式
 - **THEN** 收录校验通过，提示词可引用各宿主的 MCP 配置位置
 
-### Requirement: 只读探测可引用宿主资料并读取更多 CLI 版本
-只读探测的路径 SHALL 可以引用当前宿主的资料（如用户级 Skills 目录），工作台按被判定的宿主渲染。版本探测 SHALL 支持 `lark-cli` 与 `gws`；版本探测的期望值 MAY 写为"任意版本"，此时只要求命令可运行并输出版本号。
+### Requirement: 只读探测可引用宿主资料、读取更多 CLI 版本并检查 MCP 登记
+只读探测的路径 SHALL 可以引用当前宿主的资料（如用户级 Skills 目录、`mcpConfig`），工作台按被判定的宿主渲染。版本探测 SHALL 支持 `lark-cli` 与 `gws`；版本探测的期望值 MAY 写为"任意版本"，此时只要求命令可运行并输出版本号。只读探测 SHALL 支持 `mcp-server` 类型，用于只读检查宿主用户级 MCP 配置（`~/.codex/config.toml`、`~/.claude.json`、`~/.dsh/profiles/desktop/cordis.patch.yml`）中是否存在目标服务名及可选地址，并 MAY 通过 `fromEnvironments` 校验启用环境清单中的 MCP；探测 MUST NOT 读取或输出任何请求头与令牌。
 
 #### Scenario: 按宿主检查 Skill 是否就位
 - **WHEN** 一项能力声明探测 `{{host.skillsDir}}/lark-doc/SKILL.md`
@@ -114,7 +114,7 @@
 - **THEN** 读取到的 CLI 版本、Node.js 要求和 Skills 清单与工作台发布的能力一致
 
 ### Requirement: 能力可随包发布结构化环境清单
-能力声明 MAY 通过 `environments` 指向 assets 目录内的 JSON 清单。清单 SHALL 包含 schema 为 1 的 environments 数组，每项有唯一的小写 kebab-case id、名称、产品、是否启用、管理 MCP 登记名、页面（http(s) 地址、选服标签、可选启动说明）和默认参数；MUST NOT 包含令牌等凭据，且至少有一个启用的环境，否则收录失败。清单 SHALL 随能力一起发布，参与内容摘要，并以表格形式写入该能力的接入和升级提示词。新增或调整环境 SHALL 通过发布新版本完成。
+能力声明 MAY 通过 `environments` 指向 assets 目录内的 JSON 清单。核心收录校验 SHALL 验证清单的通用结构（schema 为 1 的非空 environments 数组、唯一的小写 kebab-case id、名称、是否启用、可选 defaults 为对象、MUST NOT 包含凭据字段，且至少有一个启用的环境），特定能力所需的业务字段（如 WTC 建号的 `product`、管理 MCP 登记名、`page` 与 `defaults` 数值约束）SHALL 由该能力目录内的专属校验模块（如 `validate-environments.js`）校验。清单 SHALL 随能力一起发布，参与内容摘要，并以表格形式写入该能力的接入和升级提示词。新增或调整环境 SHALL 通过发布新版本完成。
 
 #### Scenario: 新增尚未启用的环境
 - **WHEN** 清单新增一个 enabled 为 false 的环境并发布

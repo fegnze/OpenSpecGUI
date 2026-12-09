@@ -11,7 +11,7 @@ const { pathToFileURL } = require('node:url');
 const test = require('node:test');
 
 const exec = promisify(execFile);
-const reader = pathToFileURL(path.resolve(__dirname, '../src/capabilities/skills/feishu-defect-agent-1.6.7/scripts/lib/claude-goal.mjs'));
+const reader = pathToFileURL(path.resolve(__dirname, './fixtures/feishu-defect-agent/feishu-defect-agent-1.6.7/scripts/lib/claude-goal.mjs'));
 
 async function fixture(t) {
     const directory = await fs.mkdtemp(path.join(await fs.realpath(os.tmpdir()), 'aw-claude-goal-'));
