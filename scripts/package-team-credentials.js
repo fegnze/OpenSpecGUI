@@ -2,7 +2,8 @@
 
 /**
  * 打包时读取构建机上的团队凭据，写入应用包（不进仓库）。缺少的凭据跳过并给出提示，提示词会退回向成员索取。
- * - CV 测试一服 MCP 令牌：构建机系统钥匙串条目 agent-workbench / dev.openspec.gui.team.cv-test1
+ * - CV / DoubleHit 各服 MCP 令牌：发行机上的令牌文件 src/capabilities/team-credentials/<能力 id>.json（目录不入库，仓库公开）；
+ *   构建机钥匙串条目 agent-workbench / dev.openspec.gui.team.<能力 id> 存在时覆盖之
  * - Google OAuth 客户端：OPENSPEC_GUI_GOOGLE_CLIENT 指定的文件，默认 ~/.config/agent-workbench/google-oauth-client.json
  */
 
@@ -15,11 +16,12 @@ const { promisify } = require('node:util');
 const exec = promisify(execFile);
 const directory = path.join('src', 'capabilities', 'team-credentials');
 const GOOGLE_CLIENT_ID = '187762496343-0l1h0u28i593h5vor0379t9a2mei32e2.apps.googleusercontent.com';
+const MCP_IDS = ['cv-test1', 'cv-test2', 'cv-test3', 'cv-test4', 'cv-simulator', 'dh-test'];
 const bearer = /^[A-Za-z0-9._~+\/=-]{16,8192}$/;
 
-async function readCvToken({ run = exec } = {}) {
+async function readCvToken({ run = exec, id = 'cv-test1' } = {}) {
     try {
-        const { stdout } = await run('/usr/bin/security', ['find-generic-password', '-a', 'agent-workbench', '-s', 'dev.openspec.gui.team.cv-test1', '-w'],
+        const { stdout } = await run('/usr/bin/security', ['find-generic-password', '-a', 'agent-workbench', '-s', 'dev.openspec.gui.team.' + id, '-w'],
             { encoding: 'utf8', timeout: 10000, maxBuffer: 16384 });
         const token = stdout.trim();
         return bearer.test(token) ? token : null;
@@ -40,8 +42,11 @@ async function readGoogleClient({ file = process.env.OPENSPEC_GUI_GOOGLE_CLIENT 
 }
 
 async function fetchCredentials(options = {}) {
-    const credentials = { cvToken: await readCvToken(options), googleClient: await readGoogleClient(options) };
-    const missing = [!credentials.cvToken && 'CV 测试一服令牌', !credentials.googleClient && 'Google OAuth 客户端'].filter(Boolean);
+    const mcpTokens = {};
+    for (const id of MCP_IDS) { const token = await readCvToken({ ...options, id }); if (token) { mcpTokens[id] = token; } }
+    const credentials = { cvToken: mcpTokens['cv-test1'] || null, mcpTokens, googleClient: await readGoogleClient(options) };
+    const tracked = id => require('node:fs').existsSync(path.join(__dirname, '..', directory, id + '.json'));
+    const missing = [...MCP_IDS.filter(id => !mcpTokens[id] && !tracked(id)).map(id => id + ' 令牌'), !credentials.googleClient && 'Google OAuth 客户端'].filter(Boolean);
     if (missing.length) { console.warn('[team-credentials] 未打包：' + missing.join('、') + '。对应能力的提示词会向成员索取。'); }
     return credentials;
 }
@@ -49,12 +54,14 @@ async function fetchCredentials(options = {}) {
 async function writeCredentials(buildPath, credentials) {
     const target = path.join(buildPath, directory);
     await fs.mkdir(target, { recursive: true });
-    if (credentials.cvToken) {
-        await fs.writeFile(path.join(target, 'cv-test1.json'), JSON.stringify({ token: credentials.cvToken }) + '\n', { mode: 0o600 });
+    const tokens = { ...(credentials.cvToken ? { 'cv-test1': credentials.cvToken } : {}), ...(credentials.mcpTokens || {}) };
+    for (const [id, token] of Object.entries(tokens)) {
+        if (!MCP_IDS.includes(id)) { throw new Error('未知的 MCP 能力：' + id); }
+        await fs.writeFile(path.join(target, id + '.json'), JSON.stringify({ token }) + '\n', { mode: 0o600 });
     }
     if (credentials.googleClient) {
         await fs.writeFile(path.join(target, 'google-oauth-client.json'), JSON.stringify(credentials.googleClient) + '\n', { mode: 0o600 });
     }
 }
 
-module.exports = { fetchCredentials, writeCredentials, readGoogleClient, GOOGLE_CLIENT_ID, directory };
+module.exports = { MCP_IDS, fetchCredentials, writeCredentials, readGoogleClient, GOOGLE_CLIENT_ID, directory };

@@ -1,0 +1,80 @@
+{
+    "id": "dh-test",
+    "name": "DoubleHit 测试 MCP",
+    "version": "1.0.0",
+    "kind": "mcp",
+    "summary": "通过 Streamable HTTP 访问DoubleHit 测试服的 MCP 服务。",
+    "whenToUse": "在 WorldTourCasino 中需要查询或操作DoubleHit 测试服数据时。",
+    "strength": "on-demand",
+    "scope": {
+        "type": "repository",
+        "repositories": [
+            "github.com/luckyzen/worldtourcasino"
+        ]
+    },
+    "params": {
+        "serverName": "dh-test",
+        "endpoint": "https://slots-team-test-server-v0.me2zengame.com/double-hit-server/mcp",
+        "keychainAccount": "agent-workbench",
+        "keychainService": "dev.openspec.gui.team.dh-test"
+    },
+    "targetStates": [
+        {
+            "id": "T1",
+            "description": "本宿主的用户级 MCP 配置中登记了 dh-test，地址为团队端点，带有效令牌。"
+        },
+        {
+            "id": "T2",
+            "description": "用该令牌向端点发送 MCP initialize 请求返回成功。"
+        }
+    ],
+    "verification": [
+        {
+            "id": "V1",
+            "target": "T1",
+            "description": "宿主的 MCP 配置或 MCP 列表中能看到 dh-test 及其地址（不要把令牌写进证据）。",
+            "probe": {
+                "type": "mcp-server",
+                "serverName": "{{serverName}}",
+                "url": "{{endpoint}}"
+            }
+        },
+        {
+            "id": "V2",
+            "target": "T2",
+            "description": "initialize 请求的 HTTP 状态码和返回的 serverInfo.name。"
+        }
+    ],
+    "prompts": {
+        "access": "prompts/access.md",
+        "upgrade": "prompts/upgrade.md",
+        "remove": "prompts/remove.md"
+    },
+    "hosts": {
+        "codex": {
+            "type": "mcp-server",
+            "register": "编辑 ~/.codex/config.toml：设置 `[mcp_servers.dh-test]` 段为 `url = \"{{endpoint}}\"` 和 `http_headers = { \"Authorization\" = \"Bearer <令牌>\" }`，删除该段中其他与认证有关的旧字段（如 `http_headers_helper`）。其他段保持原样。",
+            "unregister": "编辑 ~/.codex/config.toml，删除 `[mcp_servers.dh-test]` 段，其他段保持原样。",
+            "list": "重新读取 ~/.codex/config.toml，确认 `[mcp_servers.dh-test]` 的 url 正确且带 Authorization 头。"
+        },
+        "claude": {
+            "type": "mcp-server",
+            "register": "先运行 `claude mcp remove --scope user dh-test`（不存在时忽略报错），再运行 `claude mcp add --scope user --transport http dh-test {{endpoint}} --header \"Authorization: Bearer <令牌>\"`。",
+            "unregister": "运行 `claude mcp remove --scope user dh-test`。",
+            "list": "运行 `claude mcp get dh-test`，确认作用范围为 user、地址正确。"
+        },
+        "dsh": {
+            "type": "mcp-server",
+            "register": "先把 ~/.dsh/profiles/desktop/cordis.patch.yml 备份为同目录下的 cordis.patch.yml.bak-<时间>。文件末尾维护一段以 `# BEGIN agent-workbench dh-test` 开头、`# END agent-workbench dh-test` 结尾的区块（存在则整段替换，不存在则追加），内容为：`- insert:` 下一行 `    - id: agent-workbench-dh-test`，其 `name: '@deepseek-ai/dsh-mcp-client'`，`config` 为 `serverName: dh-test`、`transport: streamable-http`、`url: {{endpoint}}`、`headers: { Authorization: 'Bearer <令牌>' }`。写完用 YAML 解析器确认文件仍可解析。修改后提醒用户重启 DeepSeek Harness。",
+            "unregister": "备份 ~/.dsh/profiles/desktop/cordis.patch.yml 后，删除 `# BEGIN agent-workbench dh-test` 到 `# END agent-workbench dh-test` 的整段区块，其他内容保持原样。提醒用户重启 DeepSeek Harness。",
+            "list": "重新读取 ~/.dsh/profiles/desktop/cordis.patch.yml，确认 `agent-workbench dh-test` 区块恰好一处、可被 YAML 解析，且 id 为 agent-workbench-dh-test 的条目 url 正确。"
+        }
+    },
+    "bundle": [
+        {
+            "from": "capabilities/team-credentials/dh-test.json",
+            "to": "private/team-token.json",
+            "optional": true
+        }
+    ]
+}

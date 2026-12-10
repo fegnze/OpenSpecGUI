@@ -20,6 +20,11 @@ const BLURBS = {
     'feishu-defect-agent': '接通飞书项目缺陷与代码工程',
     'wtc-new-account': '在测试环境建号并造高等级账号',
     'cv-test1': '管理测试环境数据与活动',
+    'cv-test2': '管理 CV 测试二服数据与活动',
+    'cv-test3': '管理 CV 测试三服数据与活动',
+    'cv-test4': '管理 CV 测试四服数据与活动',
+    'cv-simulator': '管理 CV 模拟服数据与活动',
+    'dh-test': '管理 DoubleHit 测试服数据',
     'feishu': '官方 lark-cli 与官方 Skills',
     'google-drive': '官方 gws 与官方 Skills'
 };

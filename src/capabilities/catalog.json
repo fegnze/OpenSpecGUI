@@ -41,6 +41,56 @@
     "delivery": "prompt"
   },
   {
+    "id": "cv-test2",
+    "kind": "mcp",
+    "name": "CV 测试二服 MCP",
+    "description": "通过 Streamable HTTP 访问CV 测试二服的 MCP 服务。",
+    "version": "1.0.0",
+    "source": "mcp/cv-test2/capability.json",
+    "origin": "团队 CV 测试环境",
+    "delivery": "prompt"
+  },
+  {
+    "id": "cv-test3",
+    "kind": "mcp",
+    "name": "CV 测试三服 MCP",
+    "description": "通过 Streamable HTTP 访问CV 测试三服的 MCP 服务。",
+    "version": "1.0.0",
+    "source": "mcp/cv-test3/capability.json",
+    "origin": "团队 CV 测试环境",
+    "delivery": "prompt"
+  },
+  {
+    "id": "cv-test4",
+    "kind": "mcp",
+    "name": "CV 测试四服 MCP",
+    "description": "通过 Streamable HTTP 访问CV 测试四服的 MCP 服务。",
+    "version": "1.0.0",
+    "source": "mcp/cv-test4/capability.json",
+    "origin": "团队 CV 测试环境",
+    "delivery": "prompt"
+  },
+  {
+    "id": "cv-simulator",
+    "kind": "mcp",
+    "name": "CV 模拟服 MCP",
+    "description": "通过 Streamable HTTP 访问CV 模拟服的 MCP 服务。",
+    "version": "1.0.0",
+    "source": "mcp/cv-simulator/capability.json",
+    "origin": "团队 CV 测试环境",
+    "delivery": "prompt"
+  },
+  {
+    "id": "dh-test",
+    "kind": "mcp",
+    "name": "DoubleHit 测试 MCP",
+    "description": "通过 Streamable HTTP 访问DoubleHit 测试服的 MCP 服务。",
+    "version": "1.0.0",
+    "source": "mcp/dh-test/capability.json",
+    "origin": "团队 CV 测试环境",
+    "delivery": "prompt"
+  },
+  {
     "id": "feishu",
     "kind": "tool",
     "name": "飞书文档",

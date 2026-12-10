@@ -93,8 +93,8 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 8px 28px; justify-content: s
     <h1>团队的 <em>Agent 能力</em>，<br>一键接入，统一升级</h1>
     <p class="lead">一个 macOS 桌面应用。把团队约定好的 Skill、MCP、命令行工具和基础规范做成可接入的能力，覆盖 Codex、Claude Code、DeepSeek Harness，并独立核验每一台机器上有没有接好。</p>
     <div class="cta">
-      <a class="btn primary" id="dl-arm64" href="https://ali-slots-res.me2zengame.com:8445/agent-workbench/darwin/arm64/agent-workbench-0.9.35-darwin-arm64.zip">下载 Apple 芯片版 <small>arm64 · <span class="ver">0.9.35</span></small></a>
-      <a class="btn" id="dl-x64" href="https://ali-slots-res.me2zengame.com:8445/agent-workbench/darwin/x64/agent-workbench-0.9.35-darwin-x64.zip">下载 Intel 版 <small>x64 · <span class="ver">0.9.35</span></small></a>
+      <a class="btn primary" id="dl-arm64" href="https://ali-slots-res.me2zengame.com:8445/agent-workbench/darwin/arm64/agent-workbench-0.9.36-darwin-arm64.zip">下载 Apple 芯片版 <small>arm64 · <span class="ver">0.9.36</span></small></a>
+      <a class="btn" id="dl-x64" href="https://ali-slots-res.me2zengame.com:8445/agent-workbench/darwin/x64/agent-workbench-0.9.36-darwin-x64.zip">下载 Intel 版 <small>x64 · <span class="ver">0.9.36</span></small></a>
     </div>
     <div class="meta">仅限团队内部使用 <span class="sep">·</span> 需要 macOS <span class="sep">·</span> 不确定芯片：左上角苹果菜单 → 关于本机</div>
     <div class="shot"><img src="images/capabilities.jpg" alt="Agent 配置页：本机接入与能力状态" width="1600" height="1033"></div>
@@ -115,8 +115,8 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 8px 28px; justify-content: s
   <h2>下载</h2>
   <p class="sub">下载地址指向发布索引中的最新版本，页面会自动读取。首次安装后，之后的更新都在应用内完成。</p>
   <div class="grid two" style="max-width:760px;margin:0 auto">
-    <div class="card"><h3>Apple 芯片（M 系列）</h3><p>arm64 · <span class="ver">0.9.35</span> · <span class="size" data-size="arm64">约 120 MB</span></p><p style="margin-top:14px"><a class="btn primary" data-dl="arm64" href="https://ali-slots-res.me2zengame.com:8445/agent-workbench/darwin/arm64/agent-workbench-0.9.35-darwin-arm64.zip">下载 arm64</a></p></div>
-    <div class="card"><h3>Intel 芯片</h3><p>x64 · <span class="ver">0.9.35</span> · <span class="size" data-size="x64">约 125 MB</span></p><p style="margin-top:14px"><a class="btn" data-dl="x64" href="https://ali-slots-res.me2zengame.com:8445/agent-workbench/darwin/x64/agent-workbench-0.9.35-darwin-x64.zip">下载 x64</a></p></div>
+    <div class="card"><h3>Apple 芯片（M 系列）</h3><p>arm64 · <span class="ver">0.9.36</span> · <span class="size" data-size="arm64">约 120 MB</span></p><p style="margin-top:14px"><a class="btn primary" data-dl="arm64" href="https://ali-slots-res.me2zengame.com:8445/agent-workbench/darwin/arm64/agent-workbench-0.9.36-darwin-arm64.zip">下载 arm64</a></p></div>
+    <div class="card"><h3>Intel 芯片</h3><p>x64 · <span class="ver">0.9.36</span> · <span class="size" data-size="x64">约 125 MB</span></p><p style="margin-top:14px"><a class="btn" data-dl="x64" href="https://ali-slots-res.me2zengame.com:8445/agent-workbench/darwin/x64/agent-workbench-0.9.36-darwin-x64.zip">下载 x64</a></p></div>
   </div>
   <p class="sub" style="margin-top:18px" id="release-line"></p>
 </div></section>
@@ -145,7 +145,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 8px 28px; justify-content: s
 
 <section id="capabilities"><div class="wrap">
   <h2>当前提供的能力</h2>
-  <p class="sub">共 <span id="cap-count">10</span> 项，分四类：Skill 是工作流，MCP 是外部工具服务，Tool 是命令行工具及其官方 Skills，规则是写进宿主上下文的基础规范。「WTC」表示只在 WorldTourCasino 仓库里生效。</p>
+  <p class="sub">共 <span id="cap-count">15</span> 项，分四类：Skill 是工作流，MCP 是外部工具服务，Tool 是命令行工具及其官方 Skills，规则是写进宿主上下文的基础规范。「WTC」表示只在 WorldTourCasino 仓库里生效。</p>
   <div class="table-wrap"><table id="cap-table">
     <tr><th>能力</th><th>类型</th><th>版本</th><th>范围</th><th>作用</th></tr>
     <tr><td class="n">Agent Workbench 本机接入</td><td><span class="pill rule">规则</span></td><td class="v">1.2.0</td><td>通用</td><td>写入入口并公开能力索引</td></tr>
@@ -156,6 +156,11 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 8px 28px; justify-content: s
     <tr><td class="n">WTC 提交与推送</td><td><span class="pill skill">Skill</span></td><td class="v">3.0.0</td><td>WTC</td><td>两批次提交推送，自带脚本与规则</td></tr>
     <tr><td class="n">WTC Agent 建号</td><td><span class="pill skill">Skill</span></td><td class="v">1.1.0</td><td>WTC</td><td>在测试环境建号并造高等级账号</td></tr>
     <tr><td class="n">CV 测试一服 MCP</td><td><span class="pill mcp">MCP</span></td><td class="v">2.1.0</td><td>WTC</td><td>管理测试环境数据与活动</td></tr>
+    <tr><td class="n">CV 测试二服 MCP</td><td><span class="pill mcp">MCP</span></td><td class="v">1.0.0</td><td>WTC</td><td>管理 CV 测试二服数据与活动</td></tr>
+    <tr><td class="n">CV 测试三服 MCP</td><td><span class="pill mcp">MCP</span></td><td class="v">1.0.0</td><td>WTC</td><td>管理 CV 测试三服数据与活动</td></tr>
+    <tr><td class="n">CV 测试四服 MCP</td><td><span class="pill mcp">MCP</span></td><td class="v">1.0.0</td><td>WTC</td><td>管理 CV 测试四服数据与活动</td></tr>
+    <tr><td class="n">CV 模拟服 MCP</td><td><span class="pill mcp">MCP</span></td><td class="v">1.0.0</td><td>WTC</td><td>管理 CV 模拟服数据与活动</td></tr>
+    <tr><td class="n">DoubleHit 测试 MCP</td><td><span class="pill mcp">MCP</span></td><td class="v">1.0.0</td><td>WTC</td><td>管理 DoubleHit 测试服数据</td></tr>
     <tr><td class="n">飞书文档</td><td><span class="pill tool">Tool</span></td><td class="v">4.0.0</td><td>通用</td><td>官方 lark-cli 与官方 Skills</td></tr>
     <tr><td class="n">Google Drive</td><td><span class="pill tool">Tool</span></td><td class="v">3.0.0</td><td>通用</td><td>官方 gws 与官方 Skills</td></tr>
   </table></div>
@@ -165,6 +170,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 8px 28px; justify-content: s
   <h2>更新记录</h2>
   <p class="sub">最近发布的版本说明。</p>
   <div class="notes" id="notes">
+    <div class="note"><b>0.9.36</b><time>2026-12-10</time><p>新增 CV 测试二服、三服、四服、模拟服和 DoubleHit 测试 MCP 能力，团队令牌随包提供，复制接入提示词即可接入。</p></div>
     <div class="note"><b>0.9.35</b><time>2026-12-07</time><p>当前项目不适用的能力显示「无需接入」，不再读取其他仓库的记录。</p></div>
   </div>
 </div></section>
